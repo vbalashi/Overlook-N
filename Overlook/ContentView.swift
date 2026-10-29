@@ -257,6 +257,7 @@ struct ContentView: View {
                     .zIndex(10)
             }
         }
+        .ignoresSafeArea(isFullscreen ? .all : [], edges: .top)
         .background(WindowAspectRatioSetter(videoSize: activeVideoStatus.videoSize))
         .background(WindowTitleSetter(title: windowTitle))
         .background(WindowReferenceSetter(window: $windowRef))
@@ -1189,7 +1190,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         }
 
         private func applyFullscreenChrome(window: NSWindow) {
-            window.titlebarAppearsTransparent = false
+            window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.styleMask.insert(.fullSizeContentView)
             window.toolbar?.isVisible = false

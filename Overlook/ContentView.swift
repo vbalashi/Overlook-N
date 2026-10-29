@@ -1630,7 +1630,6 @@ struct ConnectionsPopoverView: View {
         .environmentObject(KVMDeviceManager())
 }
 
-@MainActor
 enum FullscreenDiagnostics {
     static var events: [String] = []
     static func record(_ text: String) {

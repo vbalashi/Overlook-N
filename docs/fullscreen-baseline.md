@@ -1,7 +1,7 @@
 # Native fullscreen baseline — 2026-10-29
 
 Verified working commit: e215369. Binary preserved outside build cleanup at
-`/Users/khrustal/adhoc/overlook/Overlook-working-e215369.app`.
+`/Users/khrustal/adhoc/overlook/Overlook-working-e215369.zip`.
 
 Symptom: a permanent native 40-point toolbar window covered the top of the
 remote framebuffer. Restoring the original source alone did not restore hiding.

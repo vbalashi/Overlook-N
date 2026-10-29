@@ -281,6 +281,9 @@ struct ContentView: View {
         .onChange(of: showingSettings) { _, _ in
             updateInputCaptureForUIOverlays()
         }
+        .onChange(of: isFullscreenControlsVisible) { _, _ in
+            updateInputCaptureForUIOverlays()
+        }
         .onChange(of: showingConnections) { _, _ in
             updateInputCaptureForUIOverlays()
         }
@@ -506,14 +509,8 @@ struct ContentView: View {
                         .disabled(!isConnected)
                         .help("Settings")
 
-                        Button {
-                            (windowRef ?? NSApp.keyWindow)?.toggleFullScreen(nil)
-                        } label: {
-                            Image(systemName: "arrow.down.right.and.arrow.up.left")
-                                .frame(width: 40, height: 32)
-                                .contentShape(Rectangle())
-                        }
-                        .help("Exit Full Screen")
+                        FullscreenExitButton()
+                            .frame(width: 40, height: 32)
                     }
                 }
                 .buttonStyle(.borderless)
@@ -529,7 +526,7 @@ struct ContentView: View {
             // The reveal target must not cover the toolbar's buttons once open.
             if !isFullscreenControlsVisible {
                 Color.clear
-                    .frame(width: 72, height: 56)
+                    .frame(width: 2, height: 2)
                     .contentShape(Rectangle())
                     .onHover { updateFullscreenControlsHover($0) }
             }
@@ -984,7 +981,7 @@ struct ContentView: View {
     @MainActor
     private func updateInputCaptureForUIOverlays() {
         let overlayOpen = showingSettings || showingConnections || showingQuickPaste
-            || showingManualConnect || showingPasswordPrompt
+            || showingManualConnect || showingPasswordPrompt || isFullscreenControlsVisible
 
         if overlayOpen {
             // A reconnect may restart capture while an existing overlay remains
@@ -1732,4 +1729,27 @@ struct ConnectionsPopoverView: View {
         .environmentObject(InputManager())
         .environmentObject(OCRManager())
         .environmentObject(KVMDeviceManager())
+}
+
+// Resolve the containing window at click time, rather than using a cached
+// SwiftUI window reference or whichever auxiliary window happens to be key.
+private struct FullscreenExitButton: NSViewRepresentable {
+    func makeNSView(context: Context) -> ExitButton {
+        let button = ExitButton()
+        button.image = NSImage(systemSymbolName: "arrow.down.right.and.arrow.up.left", accessibilityDescription: "Exit Full Screen")
+        button.isBordered = false
+        button.toolTip = "Exit Full Screen"
+        button.target = button
+        button.action = #selector(ExitButton.exitFullscreen)
+        return button
+    }
+
+    func updateNSView(_ button: ExitButton, context: Context) {}
+
+    final class ExitButton: NSButton {
+        @objc func exitFullscreen() {
+            guard let window, window.styleMask.contains(.fullScreen) else { return }
+            DispatchQueue.main.async { window.toggleFullScreen(nil) }
+        }
+    }
 }

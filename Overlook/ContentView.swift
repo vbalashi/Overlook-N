@@ -413,6 +413,7 @@ struct ContentView: View {
                 }
             )
         }
+        .toolbar(isFullscreen ? .hidden : .visible, for: .windowToolbar)
         .toolbar {
             ToolbarItemGroup(placement: .automatic) {
                 Button(action: { showingConnections.toggle() }) {
@@ -1024,16 +1025,28 @@ struct ContentView: View {
 private struct WindowReferenceSetter: NSViewRepresentable {
     @Binding var window: NSWindow?
 
-    func makeNSView(context: Context) -> NSView {
-        NSView(frame: .zero)
+    func makeNSView(context: Context) -> ReferenceView {
+        let view = ReferenceView()
+        view.onWindowChanged = { newWindow in
+            DispatchQueue.main.async { window = newWindow }
+        }
+        return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        guard let w = nsView.window else { return }
-        if window !== w {
-            DispatchQueue.main.async {
-                window = w
-            }
+    func updateNSView(_ view: ReferenceView, context: Context) {
+        view.onWindowChanged = { newWindow in
+            DispatchQueue.main.async { window = newWindow }
+        }
+        if let attachedWindow = view.window, window !== attachedWindow {
+            DispatchQueue.main.async { window = attachedWindow }
+        }
+    }
+
+    final class ReferenceView: NSView {
+        var onWindowChanged: ((NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { onWindowChanged?(window) }
         }
     }
 }

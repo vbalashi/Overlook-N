@@ -948,7 +948,11 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        guard let window = nsView.window else { return }
+        guard let window = nsView.window else {
+            FullscreenDiagnostics.record("updateNSView window=nil")
+            return
+        }
+        FullscreenDiagnostics.record("updateNSView window=\(window.windowNumber) delegate=\(String(describing: window.delegate))")
 
         if context.coordinator.window !== window {
             context.coordinator.didConfigureWindow = true
@@ -1023,6 +1027,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         private static let fullscreenDefaultsKey = "overlook.window.fullscreen"
 
         func attach(to window: NSWindow) {
+            FullscreenDiagnostics.record("attach window=\(window.windowNumber) delegate=\(String(describing: window.delegate)) fullscreen=\(window.styleMask.contains(.fullScreen))")
             if self.window === window {
                 return
             }
@@ -1173,6 +1178,7 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
     func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
         var options = proposedOptions
         options.insert(.autoHideToolbar)
+        FullscreenDiagnostics.record("willUse window=\(window.windowNumber) proposed=\(proposedOptions.rawValue) returned=\(options.rawValue)")
         return options
     }
 
@@ -1622,4 +1628,13 @@ struct ConnectionsPopoverView: View {
         .environmentObject(InputManager())
         .environmentObject(OCRManager())
         .environmentObject(KVMDeviceManager())
+}
+
+@MainActor
+enum FullscreenDiagnostics {
+    static var events: [String] = []
+    static func record(_ text: String) {
+        events.append("\(Date().timeIntervalSince1970): \(text)")
+        if events.count > 100 { events.removeFirst(events.count - 100) }
+    }
 }

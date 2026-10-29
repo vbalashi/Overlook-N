@@ -26,6 +26,7 @@ A Parallels staff explanation describes an explicit Ctrl+Option release gesture 
 
 Evidence from `Overlook/ContentView.swift`:
 
+- `WindowTitleSetter.updateNSView` asynchronously forces `window.titleVisibility = .visible`, directly conflicting with the fullscreen coordinator setting `.hidden`. Because the title changes with stream statistics, this is a recurring competing writer, not just startup configuration. This is a confirmed code conflict; its exact visible impact needs runtime confirmation.
 - Native `.toolbar` content continues to exist while fullscreen code hides the window toolbar and adds a separate custom overlay. There are multiple chrome controllers: the SwiftUI notification handlers and the AppKit coordinator.
 - Fullscreen enter/exit notifications are accepted without filtering for the intended main window; they replace `windowRef`. Other visibility notifications do filter window identity. An unrelated fullscreen window could therefore contaminate state. This is a code risk, not a reproduced cause.
 - The native exit button silently returns unless its own containing window has `.fullScreen`. Its action dispatches `toggleFullScreen` asynchronously. There is no diagnostic evidence showing the button's window identity, action delivery, or transition result. A hosted/auxiliary window mismatch is a hypothesis, not a confirmed explanation.

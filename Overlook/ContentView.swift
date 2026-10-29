@@ -1017,6 +1017,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         var didConfigureWindow: Bool = false
 
         weak var window: NSWindow?
+        private var presentationTimer: Timer?
         weak var forwardedDelegate: NSWindowDelegate?
         var videoAspect: Double?
 
@@ -1044,6 +1045,15 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             self.window = window
             forwardedDelegate = window.delegate
             window.delegate = self
+            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+                guard let window = self?.window, window.styleMask.contains(.fullScreen), NSApp.isActive else { return }
+                var options = NSApp.presentationOptions
+                options.subtract([.hideMenuBar, .hideDock])
+                options.formUnion([.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock])
+                if NSApp.presentationOptions != options { NSApp.presentationOptions = options }
+            }
+            presentationTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
 
             if storedWindowedTitlebarAppearsTransparent == nil {
                 storedWindowedTitlebarAppearsTransparent = window.titlebarAppearsTransparent
@@ -1076,6 +1086,8 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         }
 
         func detach() {
+            presentationTimer?.invalidate()
+            presentationTimer = nil
             if let window, window.delegate === self {
                 window.delegate = forwardedDelegate
             }

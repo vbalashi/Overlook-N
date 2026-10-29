@@ -288,6 +288,8 @@ private struct NativeFullscreenCornerGate: NSViewRepresentable {
             let pixel = 1 / screen.backingScaleFactor
             let atCorner = pointer.x >= frame.maxX - pixel && pointer.x <= frame.maxX &&
                 pointer.y >= frame.maxY - pixel && pointer.y <= frame.maxY
+            NativeCornerTrace.latest = ["active": NSApp.isActive, "pointer": NSStringFromPoint(pointer), "screen": NSStringFromRect(frame), "pixel": pixel, "atCorner": atCorner, "enabled": enabled]
+            if atCorner { NativeCornerTrace.lastCorner = NativeCornerTrace.latest }
             if NSApp.isActive && atCorner {
                 enabled = true
             } else if !NSApp.isActive || pointer.y < frame.maxY - 120 ||
@@ -307,4 +309,10 @@ private struct NativeFullscreenCornerGate: NSViewRepresentable {
 
         deinit { timer?.invalidate() }
     }
+}
+
+@MainActor
+enum NativeCornerTrace {
+    static var latest: [String: Any] = [:]
+    static var lastCorner: [String: Any] = [:]
 }

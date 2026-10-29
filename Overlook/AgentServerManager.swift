@@ -268,6 +268,8 @@ final class AgentServerManager: ObservableObject {
         let path = req.path.components(separatedBy: "?").first ?? req.path
 
         switch (req.method, path) {
+        case ("GET", "/diagnostics/corner"):
+            return .json(["latest": NativeCornerTrace.latest, "lastCorner": NativeCornerTrace.lastCorner])
         case ("GET", "/status"):
             return .json([
                 "connected": kvmDeviceManager?.glkvmClient != nil,

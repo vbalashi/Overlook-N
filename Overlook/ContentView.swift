@@ -523,10 +523,13 @@ struct ContentView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            Color.clear
-                .frame(width: 72, height: 56)
-                .contentShape(Rectangle())
-                .onHover { updateFullscreenControlsHover($0) }
+            // The reveal target must not cover the toolbar's buttons once open.
+            if !isFullscreenControlsVisible {
+                Color.clear
+                    .frame(width: 72, height: 56)
+                    .contentShape(Rectangle())
+                    .onHover { updateFullscreenControlsHover($0) }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .animation(.easeInOut(duration: 0.18), value: isFullscreenControlsVisible)

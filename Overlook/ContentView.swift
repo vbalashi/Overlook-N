@@ -300,7 +300,7 @@ struct ContentView: View {
             windowRef = window
             window.toolbar?.isVisible = true
             DispatchQueue.main.async {
-                guard window.styleMask.contains(.fullScreen), NSApp.isActive else { return }
+                guard window.styleMask.contains(.fullScreen) else { return }
                 var options = NSApp.presentationOptions
                 options.subtract([.hideMenuBar, .hideDock])
                 options.formUnion([.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock])
@@ -1046,7 +1046,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             forwardedDelegate = window.delegate
             window.delegate = self
             let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let window = self?.window, window.styleMask.contains(.fullScreen), NSApp.isActive else { return }
+                guard let window = self?.window, window.styleMask.contains(.fullScreen) else { return }
                 var options = NSApp.presentationOptions
                 options.subtract([.hideMenuBar, .hideDock])
                 options.formUnion([.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock])

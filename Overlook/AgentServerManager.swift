@@ -268,6 +268,17 @@ final class AgentServerManager: ObservableObject {
         let path = req.path.components(separatedBy: "?").first ?? req.path
 
         switch (req.method, path) {
+        case ("GET", "/diagnostics/window"):
+            return .json(["windows": NSApp.windows.map { window in
+                ["number": window.windowNumber,
+                 "fullscreen": window.styleMask.contains(.fullScreen),
+                 "frame": NSStringFromRect(window.frame),
+                 "layout": NSStringFromRect(window.contentLayoutRect),
+                 "content": NSStringFromRect(window.contentView?.frame ?? .zero),
+                 "toolbarVisible": window.toolbar?.isVisible ?? false,
+                 "titleVisible": window.titleVisibility == .visible,
+                 "style": window.styleMask.rawValue] as [String: Any]
+            }])
         case ("GET", "/status"):
             return .json([
                 "connected": kvmDeviceManager?.glkvmClient != nil,

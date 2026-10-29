@@ -252,10 +252,6 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.2), value: showingConnections)
             .allowsHitTesting(showingConnections)
 
-            if isFullscreen {
-                fullscreenControlsOverlay
-                    .zIndex(10)
-            }
         }
         .ignoresSafeArea(isFullscreen ? .all : [], edges: .top)
         .background(WindowAspectRatioSetter(videoSize: activeVideoStatus.videoSize))
@@ -309,7 +305,7 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard let window = note.object as? NSWindow, window === windowRef else { return }
-            window.toolbar?.isVisible = false
+            window.toolbar?.isVisible = true
             isFullscreen = true
             updateWindowStreamVisibility()
         }
@@ -414,7 +410,6 @@ struct ContentView: View {
                 }
             )
         }
-        .toolbar(isFullscreen ? .hidden : .visible, for: .windowToolbar)
         .toolbar {
             ToolbarItemGroup(placement: .automatic) {
                 Button(action: { showingConnections.toggle() }) {
@@ -1040,16 +1035,13 @@ private struct WindowReferenceSetter: NSViewRepresentable {
             let active = attachedWindow.styleMask.contains(.fullScreen)
             if window !== attachedWindow { window = attachedWindow }
             if fullscreen != active { fullscreen = active }
-            if active {
-                attachedWindow.toolbar?.isVisible = false
-                attachedWindow.titleVisibility = .hidden
-            }
         }
     }
 
     final class ReferenceView: NSView {
         var onWindowChanged: ((NSWindow) -> Void)?
         private var stateTimer: Timer?
+        private var nativeBarsEnabled = false
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stateTimer?.invalidate()
@@ -1060,6 +1052,25 @@ private struct WindowReferenceSetter: NSViewRepresentable {
             let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
                 guard let self, let window = self.window else { return }
                 self.onWindowChanged?(window)
+                guard window.styleMask.contains(.fullScreen), NSApp.isActive,
+                      let screen = window.screen else { return }
+                let pointer = NSEvent.mouseLocation
+                let frame = screen.frame
+                if pointer.x >= frame.maxX - 2 && pointer.x < frame.maxX &&
+                    pointer.y >= frame.maxY - 2 && pointer.y <= frame.maxY {
+                    self.nativeBarsEnabled = true
+                } else if pointer.y < frame.maxY - 120 || pointer.x < frame.minX || pointer.x >= frame.maxX {
+                    self.nativeBarsEnabled = false
+                }
+                var options = NSApp.presentationOptions
+                options.subtract([.hideMenuBar, .hideDock, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
+                options.insert(.fullScreen)
+                if self.nativeBarsEnabled {
+                    options.formUnion([.autoHideMenuBar, .autoHideDock, .autoHideToolbar])
+                } else {
+                    options.formUnion([.hideMenuBar, .hideDock])
+                }
+                if NSApp.presentationOptions != options { NSApp.presentationOptions = options }
             }
             stateTimer = timer
             RunLoop.main.add(timer, forMode: .common)
@@ -1206,10 +1217,10 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         }
 
         private func applyFullscreenChrome(window: NSWindow) {
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = false
+            window.titleVisibility = .visible
             window.styleMask.insert(.fullSizeContentView)
-            window.toolbar?.isVisible = false
+            window.toolbar?.isVisible = true
             if #available(macOS 11.0, *) {
                 window.titlebarSeparatorStyle = .automatic
             }
@@ -1308,7 +1319,7 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
         // cover fullscreen applications in the remote desktop. Overlook's own
         // controls are provided by a corner-triggered in-window overlay.
         options.subtract([.autoHideMenuBar, .autoHideDock, .autoHideToolbar])
-        options.formUnion([.fullScreen, .hideMenuBar, .hideDock])
+        options.formUnion([.fullScreen, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
         return options
     }
 

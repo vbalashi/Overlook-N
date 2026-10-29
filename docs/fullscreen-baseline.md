@@ -23,3 +23,13 @@ original regression. No custom toolbar or global presentation timer remained.
 Next experiment: gate the original native toolbar/menu access at the exact
 physical top-right corner, preserving framebuffer geometry and native actions.
 Keep the verified baseline recoverable and validate both hiding and reveal.
+
+## Native corner experiment outcome
+
+Corner recognition was verified on the external display at pointer
+{3647.984375,1117}, screen {{1728,37},{1920,1080}}, with app active and gate
+latched true. User confirmed no native bars appeared. Tests covered switching
+native toolbar hidden/visible, onHover/visible, and system menu presentation
+policies. These runtime changes did not reliably reveal native chrome in the
+existing fullscreen session. Do not represent this approach as implemented.
+Restored verified e215369 binary from its preserved archive, without rebuilding.

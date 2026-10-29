@@ -269,7 +269,7 @@ final class AgentServerManager: ObservableObject {
 
         switch (req.method, path) {
         case ("GET", "/diagnostics/window"):
-            return .json(["windows": NSApp.windows.map { window in
+            return .json(["active": NSApp.isActive, "pointer": NSStringFromPoint(NSEvent.mouseLocation), "presentation": NSApp.presentationOptions.rawValue, "windows": NSApp.windows.map { window in
                 ["number": window.windowNumber,
                  "fullscreen": window.styleMask.contains(.fullScreen),
                  "frame": NSStringFromRect(window.frame),

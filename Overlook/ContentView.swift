@@ -251,6 +251,11 @@ struct ContentView: View {
             .offset(x: showingConnections ? 0 : 360)
             .animation(.easeInOut(duration: 0.2), value: showingConnections)
             .allowsHitTesting(showingConnections)
+
+            if isFullscreen {
+                fullscreenControlsOverlay
+                    .zIndex(10)
+            }
         }
         .background(WindowAspectRatioSetter(videoSize: activeVideoStatus.videoSize))
         .background(WindowTitleSetter(title: windowTitle))
@@ -272,10 +277,6 @@ struct ContentView: View {
                 showingConnections = true
             }
 
-            if isFullscreen {
-                fullscreenControlsOverlay
-                    .zIndex(10)
-            }
         }
         .onChange(of: showingSettings) { _, _ in
             updateInputCaptureForUIOverlays()

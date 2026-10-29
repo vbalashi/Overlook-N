@@ -1037,6 +1037,14 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             forwardedDelegate = window.delegate
             window.delegate = self
 
+            if window.styleMask.contains(.fullScreen) {
+                var options = NSApp.presentationOptions
+                options.subtract([.hideMenuBar, .hideDock])
+                options.formUnion([.fullScreen, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
+                NSApp.presentationOptions = options
+                FullscreenDiagnostics.record("restored window policy=\(NSApp.presentationOptions.rawValue)")
+            }
+
             if storedWindowedTitlebarAppearsTransparent == nil {
                 storedWindowedTitlebarAppearsTransparent = window.titlebarAppearsTransparent
                 storedWindowedStyleMaskHadFullSizeContentView = window.styleMask.contains(.fullSizeContentView)

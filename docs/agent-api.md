@@ -82,7 +82,7 @@ Turbo reduces request overhead; the device's physical typing limit remains. Bala
 
 ### `POST /key`
 
-Sends a single key press (down + up) to the remote machine.
+Sends a key press (down + up) to the remote machine. The current implementation also accepts a `+`-separated chord and sends it as a shortcut, for example `ControlLeft+KeyC` or `ControlLeft+AltLeft+Delete`. Modifiers and the character key must be in the same request; separate requests each press and release their key independently.
 
 **Request body**
 ```json

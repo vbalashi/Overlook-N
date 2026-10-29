@@ -1822,6 +1822,10 @@ private struct AppVersionSection: View {
 
             LabeledContent("Build", value: appVersion.build)
 
+            if let date = appVersion.buildDate {
+                LabeledContent("Built", value: date)
+            }
+
             if let commit = appVersion.gitCommit {
                 LabeledContent("Git commit", value: commit)
             }
@@ -1842,10 +1846,11 @@ private struct AppVersionSection: View {
     }
 }
 
-private struct AppVersion {
+struct AppVersion {
     let marketingVersion: String
     let build: String
     let gitCommit: String?
+    let buildDate: String?
 
     static var current: AppVersion {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -1856,7 +1861,8 @@ private struct AppVersion {
         return AppVersion(
             marketingVersion: sanitized(marketingVersion, fallback: "0.0.0"),
             build: sanitized(build, fallback: "0"),
-            gitCommit: sanitizedOptional(gitCommit)
+            gitCommit: sanitizedOptional(gitCommit),
+            buildDate: sanitizedOptional(info["OverlookBuildDate"] as? String)
         )
     }
 
@@ -1865,23 +1871,21 @@ private struct AppVersion {
     }
 
     var copyString: String {
-        if let gitCommit {
-            return "Overlook \(displayVersion) (\(build)), commit \(gitCommit)"
-        }
-        return "Overlook \(displayVersion) (\(build))"
+        var parts = ["Overlook \(displayVersion) (\(build))"]
+        if let buildDate { parts.append("built \(buildDate)") }
+        if let gitCommit { parts.append("commit \(gitCommit)") }
+        return parts.joined(separator: ", ")
     }
 
     var aboutPanelOptions: [NSApplication.AboutPanelOptionKey: Any] {
-        var options: [NSApplication.AboutPanelOptionKey: Any] = [
+        var details: [String] = []
+        if let buildDate { details.append("Built \(buildDate)") }
+        if let gitCommit { details.append("Git commit \(gitCommit)") }
+        return [
             .applicationVersion: displayVersion,
-            .version: "Build \(build)"
+            .version: "Build \(build)",
+            .credits: NSAttributedString(string: details.joined(separator: "\n"))
         ]
-
-        if let gitCommit {
-            options[.credits] = NSAttributedString(string: "Git commit \(gitCommit)")
-        }
-
-        return options
     }
 
     private static func sanitized(_ value: String?, fallback: String) -> String {

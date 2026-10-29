@@ -657,6 +657,9 @@ final class TrackingContainerView: NSView {
         super.mouseMoved(with: event)
 
         let p = convert(event.locationInWindow, from: nil)
+        // AppKit can keep routing motion to this responder after the pointer
+        // leaves the video, including onto another display in full screen.
+        guard bounds.contains(p), visibleRect.contains(p) else { return }
         let flipped = CGPoint(x: p.x, y: bounds.height - p.y)
         if let cb = onMouseMoveWithLayerInfo {
             cb(flipped, describeVideoViewGeometry())
@@ -733,6 +736,7 @@ final class TrackingContainerView: NSView {
     override func mouseDragged(with event: NSEvent) {
         super.mouseDragged(with: event)
         let p = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(p), visibleRect.contains(p) else { return }
         let flipped = CGPoint(x: p.x, y: bounds.height - p.y)
         onMouseMove?(flipped)
     }
@@ -740,6 +744,7 @@ final class TrackingContainerView: NSView {
     override func rightMouseDragged(with event: NSEvent) {
         super.rightMouseDragged(with: event)
         let p = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(p), visibleRect.contains(p) else { return }
         let flipped = CGPoint(x: p.x, y: bounds.height - p.y)
         onMouseMove?(flipped)
     }

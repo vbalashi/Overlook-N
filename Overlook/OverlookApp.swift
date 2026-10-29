@@ -226,8 +226,7 @@ private struct NativeFullscreenToolbarBehavior: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *) {
             content
-                .windowToolbarFullScreenVisibility(controlsEnabled ? .visible : .onHover)
-                .toolbar(fullscreen && !controlsEnabled ? .hidden : .visible, for: .windowToolbar)
+                .windowToolbarFullScreenVisibility(.onHover)
                 .background(NativeFullscreenCornerGate(fullscreen: $fullscreen, controlsEnabled: $controlsEnabled))
         } else {
             content
@@ -300,7 +299,7 @@ private struct NativeFullscreenCornerGate: NSViewRepresentable {
             var options = NSApp.presentationOptions
             options.subtract([.hideMenuBar, .hideDock, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
             if enabled {
-                options.formUnion([.autoHideMenuBar, .autoHideDock])
+                options.insert(.hideDock)
             } else {
                 options.formUnion([.hideMenuBar, .hideDock])
             }

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONFIG="Release"
+CONFIG="Debug"
 
 usage() {
   cat <<EOF
 Usage: $(basename "$0") [-c debug|release] [-- xcodebuild args...]
 
 Options:
-  -c, --config   Build configuration: debug or release (default)
+  -c, --config   Build configuration: debug (default) or release
   -h, --help     Show this help
 
 Any arguments after -- are passed through to xcodebuild.
@@ -49,9 +49,6 @@ if ! git diff --quiet --ignore-submodules HEAD -- 2>/dev/null; then
   GIT_COMMIT="${GIT_COMMIT}-dirty"
 fi
 
-BUILD_NUMBER="$(date -u +%Y%m%d.%H%M%S)"
-BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-
 run_xcodebuild() {
   xcodebuild \
     -project Overlook.xcodeproj \
@@ -65,8 +62,6 @@ run_xcodebuild() {
     PRODUCT_NAME="$PRODUCT_NAME_OVERRIDE" \
     PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID_OVERRIDE" \
     OVERLOOK_GIT_COMMIT="$GIT_COMMIT" \
-    CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-    OVERLOOK_BUILD_DATE="$BUILD_DATE" \
     "$@"
 }
 

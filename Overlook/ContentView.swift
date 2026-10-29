@@ -307,17 +307,17 @@ struct ContentView: View {
             handleVideoBackendPreferenceChanged(oldValue: oldValue, newValue: newValue)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
-            guard let window = note.object as? NSWindow else { return }
-            windowRef = window
+            guard let window = note.object as? NSWindow, window === windowRef else { return }
             window.toolbar?.isVisible = false
             isFullscreen = true
             updateWindowStreamVisibility()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
-            guard let window = note.object as? NSWindow else { return }
-            windowRef = window
+            guard let window = note.object as? NSWindow, window === windowRef else { return }
             window.toolbar?.isVisible = true
             isFullscreen = false
+            fullscreenControlsHideTask?.cancel()
+            isFullscreenControlsVisible = false
             updateWindowStreamVisibility()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
@@ -509,7 +509,7 @@ struct ContentView: View {
                         .disabled(!isConnected)
                         .help("Settings")
 
-                        FullscreenExitButton()
+                        FullscreenExitButton(sessionWindow: windowRef)
                             .frame(width: 40, height: 32)
                     }
                 }
@@ -1277,9 +1277,8 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
         // Hide the system menu bar for the duration of fullscreen so it cannot
         // cover fullscreen applications in the remote desktop. Overlook's own
         // controls are provided by a corner-triggered in-window overlay.
-        options.insert(.hideMenuBar)
-        options.insert(.autoHideDock)
-        options.remove(.autoHideToolbar)
+        options.subtract([.autoHideMenuBar, .autoHideDock, .autoHideToolbar])
+        options.formUnion([.fullScreen, .hideMenuBar, .hideDock])
         return options
     }
 
@@ -1408,7 +1407,7 @@ private struct WindowTitleSetter: NSViewRepresentable {
             if window.title != title {
                 window.title = title
             }
-            window.titleVisibility = .visible
+            // Chrome visibility belongs to the fullscreen coordinator.
         }
     }
 }
@@ -1734,6 +1733,7 @@ struct ConnectionsPopoverView: View {
 // Resolve the containing window at click time, rather than using a cached
 // SwiftUI window reference or whichever auxiliary window happens to be key.
 private struct FullscreenExitButton: NSViewRepresentable {
+    let sessionWindow: NSWindow?
     func makeNSView(context: Context) -> ExitButton {
         let button = ExitButton()
         button.image = NSImage(systemSymbolName: "arrow.down.right.and.arrow.up.left", accessibilityDescription: "Exit Full Screen")
@@ -1744,12 +1744,17 @@ private struct FullscreenExitButton: NSViewRepresentable {
         return button
     }
 
-    func updateNSView(_ button: ExitButton, context: Context) {}
+    func updateNSView(_ button: ExitButton, context: Context) {
+        button.sessionWindow = sessionWindow
+    }
 
     final class ExitButton: NSButton {
+        weak var sessionWindow: NSWindow?
         @objc func exitFullscreen() {
-            guard let window, window.styleMask.contains(.fullScreen) else { return }
-            DispatchQueue.main.async { window.toggleFullScreen(nil) }
+            let target = sessionWindow ?? window
+            guard let target else { return }
+            OverlookLog.info("Fullscreen exit requested window=\(target.windowNumber) fullscreen=\(target.styleMask.contains(.fullScreen))")
+            DispatchQueue.main.async { target.toggleFullScreen(nil) }
         }
     }
 }

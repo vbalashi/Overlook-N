@@ -306,7 +306,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard let window = note.object as? NSWindow else { return }
             windowRef = window
-            window.toolbar?.isVisible = true
+            window.toolbar?.isVisible = false
             isFullscreen = true
             updateWindowStreamVisibility()
         }
@@ -457,55 +457,68 @@ struct ContentView: View {
     private var fullscreenControlsOverlay: some View {
         ZStack(alignment: .topTrailing) {
             if isFullscreenControlsVisible {
-                HStack(spacing: 14) {
-                    Button { showingConnections.toggle() } label: {
-                        Image(systemName: "personalhotspot")
-                    }
-                    .help("Connections")
+                HStack(spacing: 12) {
+                    Text(windowTitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
 
-                    Button { setAudioOutputMuted(!webRTCManager.audioOutputMuted) } label: {
-                        Image(systemName: webRTCManager.audioOutputMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    }
-                    .disabled(!webRTCManager.audioEnabled)
-                    .help(webRTCManager.audioOutputMuted ? "Unmute Audio Output" : "Mute Audio Output")
+                    Spacer(minLength: 12)
 
-                    Button { setMicrophoneMuted(!webRTCManager.microphoneMuted) } label: {
-                        Image(systemName: webRTCManager.microphoneMuted ? "mic.slash.fill" : "mic.fill")
-                    }
-                    .disabled(!webRTCManager.micEnabled)
-                    .help(webRTCManager.microphoneMuted ? "Unmute Microphone" : "Mute Microphone")
+                    HStack(spacing: 10) {
+                        Button { showingConnections.toggle() } label: {
+                            Image(systemName: "personalhotspot").frame(width: 18, height: 18)
+                        }
+                        .help("Connections")
 
-                    Button { isStreamPaused ? resumeStream() : pauseStream() } label: {
-                        Image(systemName: isStreamPaused ? "play.fill" : "pause.fill")
-                    }
-                    .disabled(kvmDeviceManager.connectedDevice == nil || isConnectionBusy)
-                    .help(isStreamPaused ? "Resume Stream" : "Pause Stream")
+                        Button { setAudioOutputMuted(!webRTCManager.audioOutputMuted) } label: {
+                            Image(systemName: webRTCManager.audioOutputMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .frame(width: 18, height: 18)
+                        }
+                        .disabled(!webRTCManager.audioEnabled)
+                        .help(webRTCManager.audioEnabled ? (webRTCManager.audioOutputMuted ? "Unmute Audio Output" : "Mute Audio Output") : "Enable Audio in Settings first")
 
-                    Button { showingQuickPaste.toggle() } label: {
-                        Image(systemName: "bolt.fill")
-                    }
-                    .help("Quick Paste")
-                    .popover(isPresented: $showingQuickPaste, arrowEdge: .bottom) {
-                        QuickPasteView()
-                    }
+                        Button { setMicrophoneMuted(!webRTCManager.microphoneMuted) } label: {
+                            Image(systemName: webRTCManager.microphoneMuted ? "mic.slash.fill" : "mic.fill")
+                                .frame(width: 18, height: 18)
+                        }
+                        .disabled(!webRTCManager.micEnabled)
+                        .help(webRTCManager.micEnabled ? (webRTCManager.microphoneMuted ? "Unmute Microphone" : "Mute Microphone") : "Enable Microphone in Settings first")
 
-                    Button { withAnimation(.easeInOut(duration: 0.2)) { showingSettings.toggle() } } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .disabled(!isConnected)
-                    .help("Settings")
+                        Button { isStreamPaused ? resumeStream() : pauseStream() } label: {
+                            Image(systemName: isStreamPaused ? "play.fill" : "pause.fill")
+                                .frame(width: 18, height: 18)
+                        }
+                        .disabled(kvmDeviceManager.connectedDevice == nil || isConnectionBusy)
+                        .help(isStreamPaused ? "Resume Stream" : "Pause Stream")
 
-                    Button { windowRef?.toggleFullScreen(nil) } label: {
-                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        Button { showingQuickPaste.toggle() } label: {
+                            Image(systemName: "bolt.fill").frame(width: 18, height: 18)
+                        }
+                        .help("Quick Paste")
+                        .popover(isPresented: $showingQuickPaste, arrowEdge: .bottom) {
+                            QuickPasteView()
+                        }
+
+                        Button { withAnimation(.easeInOut(duration: 0.2)) { showingSettings.toggle() } } label: {
+                            Image(systemName: "gearshape").frame(width: 18, height: 18)
+                        }
+                        .disabled(!isConnected)
+                        .help("Settings")
+
+                        Button {
+                            (windowRef ?? NSApp.keyWindow)?.toggleFullScreen(nil)
+                        } label: {
+                            Image(systemName: "arrow.down.right.and.arrow.up.left").frame(width: 18, height: 18)
+                        }
+                        .help("Exit Full Screen")
                     }
-                    .help("Exit Full Screen")
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(.regularMaterial, in: Capsule())
-                .padding(.top, 12)
-                .padding(.trailing, 12)
+                .buttonStyle(.borderless)
+                .controlSize(.regular)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .background(.regularMaterial)
                 .onHover { updateFullscreenControlsHover($0) }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }

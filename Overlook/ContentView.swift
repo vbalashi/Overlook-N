@@ -509,7 +509,9 @@ struct ContentView: View {
                         Button {
                             (windowRef ?? NSApp.keyWindow)?.toggleFullScreen(nil)
                         } label: {
-                            Image(systemName: "arrow.down.right.and.arrow.up.left").frame(width: 18, height: 18)
+                            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                .frame(width: 40, height: 32)
+                                .contentShape(Rectangle())
                         }
                         .help("Exit Full Screen")
                     }
@@ -519,6 +521,7 @@ struct ContentView: View {
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 42)
                 .background(.regularMaterial)
+                .contentShape(Rectangle())
                 .onHover { updateFullscreenControlsHover($0) }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }

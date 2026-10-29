@@ -45,8 +45,6 @@ struct ContentView: View {
     @State private var windowRef: NSWindow?
 
     @State private var isFullscreen: Bool = false
-    @State private var isFullscreenControlsVisible = false
-    @State private var fullscreenControlsHideTask: Task<Void, Never>?
 
     @AppStorage("overlook.appAppearance") private var appAppearance: String = "system"
     @AppStorage("overlook.autoResumeLastConnection") private var autoResumeLastConnection: Bool = false
@@ -251,12 +249,10 @@ struct ContentView: View {
             .offset(x: showingConnections ? 0 : 360)
             .animation(.easeInOut(duration: 0.2), value: showingConnections)
             .allowsHitTesting(showingConnections)
-
         }
-        .ignoresSafeArea(isFullscreen ? .all : [], edges: .top)
         .background(WindowAspectRatioSetter(videoSize: activeVideoStatus.videoSize))
         .background(WindowTitleSetter(title: windowTitle))
-        .background(WindowReferenceSetter(window: $windowRef, fullscreen: $isFullscreen))
+        .background(WindowReferenceSetter(window: $windowRef))
         .preferredColorScheme(preferredColorScheme)
         .onAppear {
             applyAppAppearance()
@@ -273,12 +269,8 @@ struct ContentView: View {
                 didAutoOpenConnections = true
                 showingConnections = true
             }
-
         }
         .onChange(of: showingSettings) { _, _ in
-            updateInputCaptureForUIOverlays()
-        }
-        .onChange(of: isFullscreenControlsVisible) { _, _ in
             updateInputCaptureForUIOverlays()
         }
         .onChange(of: showingConnections) { _, _ in
@@ -304,17 +296,17 @@ struct ContentView: View {
             handleVideoBackendPreferenceChanged(oldValue: oldValue, newValue: newValue)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
-            guard let window = note.object as? NSWindow, window === windowRef else { return }
+            guard let window = note.object as? NSWindow else { return }
+            windowRef = window
             window.toolbar?.isVisible = true
             isFullscreen = true
             updateWindowStreamVisibility()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
-            guard let window = note.object as? NSWindow, window === windowRef else { return }
+            guard let window = note.object as? NSWindow else { return }
+            windowRef = window
             window.toolbar?.isVisible = true
             isFullscreen = false
-            fullscreenControlsHideTask?.cancel()
-            isFullscreenControlsVisible = false
             updateWindowStreamVisibility()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
@@ -450,97 +442,6 @@ struct ContentView: View {
                 }
                 .disabled(!isConnected)
                 .help("Settings")
-            }
-        }
-    }
-
-    private var fullscreenControlsOverlay: some View {
-        ZStack(alignment: .topTrailing) {
-            if isFullscreenControlsVisible {
-                HStack(spacing: 12) {
-                    Text(windowTitle)
-                        .font(.system(size: 12, weight: .medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Spacer(minLength: 12)
-
-                    HStack(spacing: 10) {
-                        Button { showingConnections.toggle() } label: {
-                            Image(systemName: "personalhotspot").frame(width: 18, height: 18)
-                        }
-                        .help("Connections")
-
-                        Button { setAudioOutputMuted(!webRTCManager.audioOutputMuted) } label: {
-                            Image(systemName: webRTCManager.audioOutputMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .frame(width: 18, height: 18)
-                        }
-                        .disabled(!webRTCManager.audioEnabled)
-                        .help(webRTCManager.audioEnabled ? (webRTCManager.audioOutputMuted ? "Unmute Audio Output" : "Mute Audio Output") : "Enable Audio in Settings first")
-
-                        Button { setMicrophoneMuted(!webRTCManager.microphoneMuted) } label: {
-                            Image(systemName: webRTCManager.microphoneMuted ? "mic.slash.fill" : "mic.fill")
-                                .frame(width: 18, height: 18)
-                        }
-                        .disabled(!webRTCManager.micEnabled)
-                        .help(webRTCManager.micEnabled ? (webRTCManager.microphoneMuted ? "Unmute Microphone" : "Mute Microphone") : "Enable Microphone in Settings first")
-
-                        Button { isStreamPaused ? resumeStream() : pauseStream() } label: {
-                            Image(systemName: isStreamPaused ? "play.fill" : "pause.fill")
-                                .frame(width: 18, height: 18)
-                        }
-                        .disabled(kvmDeviceManager.connectedDevice == nil || isConnectionBusy)
-                        .help(isStreamPaused ? "Resume Stream" : "Pause Stream")
-
-                        Button { showingQuickPaste.toggle() } label: {
-                            Image(systemName: "bolt.fill").frame(width: 18, height: 18)
-                        }
-                        .help("Quick Paste")
-                        .popover(isPresented: $showingQuickPaste, arrowEdge: .bottom) {
-                            QuickPasteView()
-                        }
-
-                        Button { withAnimation(.easeInOut(duration: 0.2)) { showingSettings.toggle() } } label: {
-                            Image(systemName: "gearshape").frame(width: 18, height: 18)
-                        }
-                        .disabled(!isConnected)
-                        .help("Settings")
-
-                        FullscreenExitButton(sessionWindow: windowRef)
-                            .frame(width: 40, height: 32)
-                    }
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.regular)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, minHeight: 42)
-                .background(.regularMaterial)
-                .contentShape(Rectangle())
-                .onHover { updateFullscreenControlsHover($0) }
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            // The reveal target must not cover the toolbar's buttons once open.
-            if !isFullscreenControlsVisible {
-                Color.clear
-                    .frame(width: 2, height: 2)
-                    .contentShape(Rectangle())
-                    .onHover { updateFullscreenControlsHover($0) }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .animation(.easeInOut(duration: 0.18), value: isFullscreenControlsVisible)
-    }
-
-    private func updateFullscreenControlsHover(_ isHovering: Bool) {
-        fullscreenControlsHideTask?.cancel()
-        if isHovering {
-            isFullscreenControlsVisible = true
-        } else {
-            fullscreenControlsHideTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard Task.isCancelled == false else { return }
-                isFullscreenControlsVisible = false
             }
         }
     }
@@ -978,7 +879,7 @@ struct ContentView: View {
     @MainActor
     private func updateInputCaptureForUIOverlays() {
         let overlayOpen = showingSettings || showingConnections || showingQuickPaste
-            || showingManualConnect || showingPasswordPrompt || isFullscreenControlsVisible
+            || showingManualConnect || showingPasswordPrompt
 
         if overlayOpen {
             // A reconnect may restart capture while an existing overlay remains
@@ -1020,62 +921,18 @@ struct ContentView: View {
 
 private struct WindowReferenceSetter: NSViewRepresentable {
     @Binding var window: NSWindow?
-    @Binding var fullscreen: Bool
 
-    func makeNSView(context: Context) -> ReferenceView {
-        let view = ReferenceView()
-        configure(view)
-        return view
+    func makeNSView(context: Context) -> NSView {
+        NSView(frame: .zero)
     }
 
-    func updateNSView(_ view: ReferenceView, context: Context) { configure(view) }
-
-    private func configure(_ view: ReferenceView) {
-        view.onWindowChanged = { attachedWindow in
-            let active = attachedWindow.styleMask.contains(.fullScreen)
-            if window !== attachedWindow { window = attachedWindow }
-            if fullscreen != active { fullscreen = active }
-        }
-    }
-
-    final class ReferenceView: NSView {
-        var onWindowChanged: ((NSWindow) -> Void)?
-        private var stateTimer: Timer?
-        private var nativeBarsEnabled = false
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stateTimer?.invalidate()
-            guard window != nil else { return }
-            // AppKit can complete fullscreen restoration before SwiftUI attaches
-            // its notification subscribers. Reconcile with the actual window,
-            // including transitions initiated by the system or restoration.
-            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let self, let window = self.window else { return }
-                self.onWindowChanged?(window)
-                guard window.styleMask.contains(.fullScreen), NSApp.isActive,
-                      let screen = window.screen else { return }
-                let pointer = NSEvent.mouseLocation
-                let frame = screen.frame
-                if pointer.x >= frame.maxX - 2 && pointer.x < frame.maxX &&
-                    pointer.y >= frame.maxY - 2 && pointer.y <= frame.maxY {
-                    self.nativeBarsEnabled = true
-                } else if pointer.y < frame.maxY - 120 || pointer.x < frame.minX || pointer.x >= frame.maxX {
-                    self.nativeBarsEnabled = false
-                }
-                var options = NSApp.presentationOptions
-                options.subtract([.hideMenuBar, .hideDock, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
-                options.insert(.fullScreen)
-                if self.nativeBarsEnabled {
-                    options.formUnion([.autoHideMenuBar, .autoHideDock, .autoHideToolbar])
-                } else {
-                    options.formUnion([.hideMenuBar, .hideDock])
-                }
-                if NSApp.presentationOptions != options { NSApp.presentationOptions = options }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard let w = nsView.window else { return }
+        if window !== w {
+            DispatchQueue.main.async {
+                window = w
             }
-            stateTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
         }
-        deinit { stateTimer?.invalidate() }
     }
 }
 
@@ -1315,11 +1172,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
     func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
         var options = proposedOptions
-        // Hide the system menu bar for the duration of fullscreen so it cannot
-        // cover fullscreen applications in the remote desktop. Overlook's own
-        // controls are provided by a corner-triggered in-window overlay.
-        options.subtract([.autoHideMenuBar, .autoHideDock, .autoHideToolbar])
-        options.formUnion([.fullScreen, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
+        options.insert(.autoHideToolbar)
         return options
     }
 
@@ -1448,7 +1301,7 @@ private struct WindowTitleSetter: NSViewRepresentable {
             if window.title != title {
                 window.title = title
             }
-            // Chrome visibility belongs to the fullscreen coordinator.
+            window.titleVisibility = .visible
         }
     }
 }
@@ -1769,33 +1622,4 @@ struct ConnectionsPopoverView: View {
         .environmentObject(InputManager())
         .environmentObject(OCRManager())
         .environmentObject(KVMDeviceManager())
-}
-
-// Resolve the containing window at click time, rather than using a cached
-// SwiftUI window reference or whichever auxiliary window happens to be key.
-private struct FullscreenExitButton: NSViewRepresentable {
-    let sessionWindow: NSWindow?
-    func makeNSView(context: Context) -> ExitButton {
-        let button = ExitButton()
-        button.image = NSImage(systemSymbolName: "arrow.down.right.and.arrow.up.left", accessibilityDescription: "Exit Full Screen")
-        button.isBordered = false
-        button.toolTip = "Exit Full Screen"
-        button.target = button
-        button.action = #selector(ExitButton.exitFullscreen)
-        return button
-    }
-
-    func updateNSView(_ button: ExitButton, context: Context) {
-        button.sessionWindow = sessionWindow
-    }
-
-    final class ExitButton: NSButton {
-        weak var sessionWindow: NSWindow?
-        @objc func exitFullscreen() {
-            let target = sessionWindow ?? window
-            guard let target else { return }
-            OverlookLog.info("Fullscreen exit requested window=\(target.windowNumber) fullscreen=\(target.styleMask.contains(.fullScreen))")
-            DispatchQueue.main.async { target.toggleFullScreen(nil) }
-        }
-    }
 }

@@ -226,7 +226,7 @@ private struct NativeFullscreenToolbarBehavior: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *) {
             content
-                .windowToolbarFullScreenVisibility(.onHover)
+                .windowToolbarFullScreenVisibility(controlsEnabled ? .visible : .onHover)
                 .toolbar(fullscreen && !controlsEnabled ? .hidden : .visible, for: .windowToolbar)
                 .background(NativeFullscreenCornerGate(fullscreen: $fullscreen, controlsEnabled: $controlsEnabled))
         } else {

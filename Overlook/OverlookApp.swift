@@ -219,12 +219,92 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 private struct NativeFullscreenToolbarBehavior: ViewModifier {
+    @State private var fullscreen = false
+    @State private var controlsEnabled = false
+
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *) {
-            content.windowToolbarFullScreenVisibility(.onHover)
+            content
+                .windowToolbarFullScreenVisibility(.onHover)
+                .toolbar(fullscreen && !controlsEnabled ? .hidden : .visible, for: .windowToolbar)
+                .background(NativeFullscreenCornerGate(fullscreen: $fullscreen, controlsEnabled: $controlsEnabled))
         } else {
             content
         }
+    }
+}
+
+private struct NativeFullscreenCornerGate: NSViewRepresentable {
+    @Binding var fullscreen: Bool
+    @Binding var controlsEnabled: Bool
+
+    func makeNSView(context: Context) -> GateView {
+        let view = GateView()
+        configure(view)
+        return view
+    }
+
+    func updateNSView(_ view: GateView, context: Context) { configure(view) }
+
+    private func configure(_ view: GateView) {
+        view.onState = { active, enabled in
+            if fullscreen != active { fullscreen = active }
+            if controlsEnabled != enabled { controlsEnabled = enabled }
+        }
+    }
+
+    final class GateView: NSView {
+        var onState: ((Bool, Bool) -> Void)?
+        private var timer: Timer?
+        private var enabled = false
+        private var wasFullscreen = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            timer?.invalidate()
+            guard window != nil else { return }
+            let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+                self?.reconcile()
+            }
+            self.timer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+
+        private func reconcile() {
+            guard let window else { return }
+            let active = window.styleMask.contains(.fullScreen)
+            if !active {
+                enabled = false
+                if wasFullscreen { NSApp.presentationOptions = [] }
+                wasFullscreen = false
+                onState?(false, false)
+                return
+            }
+            wasFullscreen = true
+            guard let screen = window.screen else { return }
+            let pointer = NSEvent.mouseLocation
+            let frame = screen.frame
+            let pixel = 1 / screen.backingScaleFactor
+            let atCorner = pointer.x >= frame.maxX - pixel && pointer.x <= frame.maxX &&
+                pointer.y >= frame.maxY - pixel && pointer.y <= frame.maxY
+            if NSApp.isActive && atCorner {
+                enabled = true
+            } else if !NSApp.isActive || pointer.y < frame.maxY - 120 ||
+                        pointer.x < frame.minX || pointer.x > frame.maxX {
+                enabled = false
+            }
+            onState?(true, enabled)
+            var options = NSApp.presentationOptions
+            options.subtract([.hideMenuBar, .hideDock, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
+            if enabled {
+                options.formUnion([.autoHideMenuBar, .autoHideDock])
+            } else {
+                options.formUnion([.hideMenuBar, .hideDock])
+            }
+            if NSApp.presentationOptions != options { NSApp.presentationOptions = options }
+        }
+
+        deinit { timer?.invalidate() }
     }
 }

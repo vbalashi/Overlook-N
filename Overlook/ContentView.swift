@@ -260,7 +260,7 @@ struct ContentView: View {
         .ignoresSafeArea(isFullscreen ? .all : [], edges: .top)
         .background(WindowAspectRatioSetter(videoSize: activeVideoStatus.videoSize))
         .background(WindowTitleSetter(title: windowTitle))
-        .background(WindowReferenceSetter(window: $windowRef))
+        .background(WindowReferenceSetter(window: $windowRef, fullscreen: $isFullscreen))
         .preferredColorScheme(preferredColorScheme)
         .onAppear {
             applyAppAppearance()
@@ -1025,30 +1025,46 @@ struct ContentView: View {
 
 private struct WindowReferenceSetter: NSViewRepresentable {
     @Binding var window: NSWindow?
+    @Binding var fullscreen: Bool
 
     func makeNSView(context: Context) -> ReferenceView {
         let view = ReferenceView()
-        view.onWindowChanged = { newWindow in
-            DispatchQueue.main.async { window = newWindow }
-        }
+        configure(view)
         return view
     }
 
-    func updateNSView(_ view: ReferenceView, context: Context) {
-        view.onWindowChanged = { newWindow in
-            DispatchQueue.main.async { window = newWindow }
-        }
-        if let attachedWindow = view.window, window !== attachedWindow {
-            DispatchQueue.main.async { window = attachedWindow }
+    func updateNSView(_ view: ReferenceView, context: Context) { configure(view) }
+
+    private func configure(_ view: ReferenceView) {
+        view.onWindowChanged = { attachedWindow in
+            let active = attachedWindow.styleMask.contains(.fullScreen)
+            if window !== attachedWindow { window = attachedWindow }
+            if fullscreen != active { fullscreen = active }
+            if active {
+                attachedWindow.toolbar?.isVisible = false
+                attachedWindow.titleVisibility = .hidden
+            }
         }
     }
 
     final class ReferenceView: NSView {
-        var onWindowChanged: ((NSWindow?) -> Void)?
+        var onWindowChanged: ((NSWindow) -> Void)?
+        private var stateTimer: Timer?
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window { onWindowChanged?(window) }
+            stateTimer?.invalidate()
+            guard window != nil else { return }
+            // AppKit can complete fullscreen restoration before SwiftUI attaches
+            // its notification subscribers. Reconcile with the actual window,
+            // including transitions initiated by the system or restoration.
+            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+                guard let self, let window = self.window else { return }
+                self.onWindowChanged?(window)
+            }
+            stateTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
         }
+        deinit { stateTimer?.invalidate() }
     }
 }
 

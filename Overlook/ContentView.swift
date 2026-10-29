@@ -45,6 +45,8 @@ struct ContentView: View {
     @State private var windowRef: NSWindow?
 
     @State private var isFullscreen: Bool = false
+    @State private var isFullscreenControlsVisible = false
+    @State private var fullscreenControlsHideTask: Task<Void, Never>?
 
     @AppStorage("overlook.appAppearance") private var appAppearance: String = "system"
     @AppStorage("overlook.autoResumeLastConnection") private var autoResumeLastConnection: Bool = false
@@ -269,6 +271,11 @@ struct ContentView: View {
                 didAutoOpenConnections = true
                 showingConnections = true
             }
+
+            if isFullscreen {
+                fullscreenControlsOverlay
+                    .zIndex(10)
+            }
         }
         .onChange(of: showingSettings) { _, _ in
             updateInputCaptureForUIOverlays()
@@ -442,6 +449,84 @@ struct ContentView: View {
                 }
                 .disabled(!isConnected)
                 .help("Settings")
+            }
+        }
+    }
+
+    private var fullscreenControlsOverlay: some View {
+        ZStack(alignment: .topTrailing) {
+            if isFullscreenControlsVisible {
+                HStack(spacing: 14) {
+                    Button { showingConnections.toggle() } label: {
+                        Image(systemName: "personalhotspot")
+                    }
+                    .help("Connections")
+
+                    Button { setAudioOutputMuted(!webRTCManager.audioOutputMuted) } label: {
+                        Image(systemName: webRTCManager.audioOutputMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    }
+                    .disabled(!webRTCManager.audioEnabled)
+                    .help(webRTCManager.audioOutputMuted ? "Unmute Audio Output" : "Mute Audio Output")
+
+                    Button { setMicrophoneMuted(!webRTCManager.microphoneMuted) } label: {
+                        Image(systemName: webRTCManager.microphoneMuted ? "mic.slash.fill" : "mic.fill")
+                    }
+                    .disabled(!webRTCManager.micEnabled)
+                    .help(webRTCManager.microphoneMuted ? "Unmute Microphone" : "Mute Microphone")
+
+                    Button { isStreamPaused ? resumeStream() : pauseStream() } label: {
+                        Image(systemName: isStreamPaused ? "play.fill" : "pause.fill")
+                    }
+                    .disabled(kvmDeviceManager.connectedDevice == nil || isConnectionBusy)
+                    .help(isStreamPaused ? "Resume Stream" : "Pause Stream")
+
+                    Button { showingQuickPaste.toggle() } label: {
+                        Image(systemName: "bolt.fill")
+                    }
+                    .help("Quick Paste")
+                    .popover(isPresented: $showingQuickPaste, arrowEdge: .bottom) {
+                        QuickPasteView()
+                    }
+
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { showingSettings.toggle() } } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .disabled(!isConnected)
+                    .help("Settings")
+
+                    Button { windowRef?.toggleFullScreen(nil) } label: {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    }
+                    .help("Exit Full Screen")
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.regularMaterial, in: Capsule())
+                .padding(.top, 12)
+                .padding(.trailing, 12)
+                .onHover { updateFullscreenControlsHover($0) }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            Color.clear
+                .frame(width: 72, height: 56)
+                .contentShape(Rectangle())
+                .onHover { updateFullscreenControlsHover($0) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .animation(.easeInOut(duration: 0.18), value: isFullscreenControlsVisible)
+    }
+
+    private func updateFullscreenControlsHover(_ isHovering: Bool) {
+        fullscreenControlsHideTask?.cancel()
+        if isHovering {
+            isFullscreenControlsVisible = true
+        } else {
+            fullscreenControlsHideTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard Task.isCancelled == false else { return }
+                isFullscreenControlsVisible = false
             }
         }
     }
@@ -1075,9 +1160,9 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 
         private func applyFullscreenChrome(window: NSWindow) {
             window.titlebarAppearsTransparent = false
-            window.titleVisibility = .visible
+            window.titleVisibility = .hidden
             window.styleMask.insert(.fullSizeContentView)
-            window.toolbar?.isVisible = true
+            window.toolbar?.isVisible = false
             if #available(macOS 11.0, *) {
                 window.titlebarSeparatorStyle = .automatic
             }
@@ -1172,11 +1257,10 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
     func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
         var options = proposedOptions
-        // Keep macOS's menu bar hidden in fullscreen. It otherwise drops over
-        // the remote desktop whenever the pointer reaches the top edge, which
-        // prevents fullscreen applications in the KVM session from revealing
-        // their own controls.
-        options.insert(.autoHideMenuBar)
+        // Hide the system menu bar for the duration of fullscreen so it cannot
+        // cover fullscreen applications in the remote desktop. Overlook's own
+        // controls are provided by a corner-triggered in-window overlay.
+        options.insert(.hideMenuBar)
         options.insert(.autoHideDock)
         options.remove(.autoHideToolbar)
         return options

@@ -299,6 +299,13 @@ struct ContentView: View {
             guard let window = note.object as? NSWindow else { return }
             windowRef = window
             window.toolbar?.isVisible = true
+            DispatchQueue.main.async {
+                guard window.styleMask.contains(.fullScreen), NSApp.isActive else { return }
+                var options = NSApp.presentationOptions
+                options.subtract([.hideMenuBar, .hideDock])
+                options.formUnion([.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock])
+                NSApp.presentationOptions = options
+            }
             isFullscreen = true
             updateWindowStreamVisibility()
         }
@@ -961,6 +968,8 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             }
         }
 
+        context.coordinator.attach(to: window)
+
         guard let videoSize, videoSize.width > 0, videoSize.height > 0 else {
             if context.coordinator.lastAspect != nil {
                 context.coordinator.lastAspect = nil
@@ -1024,6 +1033,10 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 
         func attach(to window: NSWindow) {
             if self.window === window {
+                if window.delegate !== self {
+                    forwardedDelegate = window.delegate
+                    window.delegate = self
+                }
                 return
             }
 
@@ -1057,6 +1070,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 guard window.isVisible, window.styleMask.contains(.fullScreen) == false else { return }
+                self.attach(to: window)
                 window.toggleFullScreen(nil)
             }
         }

@@ -951,7 +951,23 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView {
-        NSView(frame: .zero)
+        let view = AttachmentView()
+        let coordinator = context.coordinator
+        view.onAttach = { window in
+            DispatchQueue.main.async {
+                coordinator.attach(to: window)
+                coordinator.restoreSavedPlacementIfNeeded(window: window)
+            }
+        }
+        return view
+    }
+
+    final class AttachmentView: NSView {
+        var onAttach: ((NSWindow) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { onAttach?(window) }
+        }
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {

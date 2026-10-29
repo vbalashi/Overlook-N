@@ -1172,7 +1172,13 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
     func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
         var options = proposedOptions
-        options.insert(.autoHideToolbar)
+        // Keep macOS's menu bar hidden in fullscreen. It otherwise drops over
+        // the remote desktop whenever the pointer reaches the top edge, which
+        // prevents fullscreen applications in the KVM session from revealing
+        // their own controls.
+        options.insert(.autoHideMenuBar)
+        options.insert(.autoHideDock)
+        options.remove(.autoHideToolbar)
         return options
     }
 

@@ -2,15 +2,26 @@
 
 This file provides guidance to coding agents when working with code in this repository.
 
+## Clean Checkout Rule
+
+Before starting any work, check that the Git working tree is clean. Do not make
+changes, run builds, or perform other task work while the tree is dirty. If it
+contains changes, stop and ask the user to commit, stash, or otherwise resolve
+them before continuing.
+
 ## Build Commands
 
 ```bash
-./build.sh -c debug
+./build.sh -c release
 ```
 
 Use the wrapper for local verification. It produces
 `build/debug/Overlook Debug.app` for debug builds and
 `build/release/Overlook.app` for release builds.
+Deliver the ordinary release app by default; use Debug only when explicitly
+requested or needed for a debugging session. The wrapper defaults to Release,
+stamps each build with its UTC date and build number, and records the source commit.
+Increment MARKETING_VERSION in both project configurations for a new app version.
 
 **Resolve Swift package dependencies:**
 ```bash

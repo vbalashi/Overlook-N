@@ -299,13 +299,6 @@ struct ContentView: View {
             guard let window = note.object as? NSWindow else { return }
             windowRef = window
             window.toolbar?.isVisible = true
-            DispatchQueue.main.async {
-                guard window.styleMask.contains(.fullScreen) else { return }
-                var options = NSApp.presentationOptions
-                options.subtract([.hideMenuBar, .hideDock])
-                options.formUnion([.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock])
-                NSApp.presentationOptions = options
-            }
             isFullscreen = true
             updateWindowStreamVisibility()
         }
@@ -951,23 +944,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView {
-        let view = AttachmentView()
-        let coordinator = context.coordinator
-        view.onAttach = { window in
-            DispatchQueue.main.async {
-                coordinator.attach(to: window)
-                coordinator.restoreSavedPlacementIfNeeded(window: window)
-            }
-        }
-        return view
-    }
-
-    final class AttachmentView: NSView {
-        var onAttach: ((NSWindow) -> Void)?
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let window { onAttach?(window) }
-        }
+        NSView(frame: .zero)
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
@@ -983,8 +960,6 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
                 coordinator.restoreSavedPlacementIfNeeded(window: window)
             }
         }
-
-        context.coordinator.attach(to: window)
 
         guard let videoSize, videoSize.width > 0, videoSize.height > 0 else {
             if context.coordinator.lastAspect != nil {
@@ -1033,7 +1008,6 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         var didConfigureWindow: Bool = false
 
         weak var window: NSWindow?
-        private var presentationTimer: Timer?
         weak var forwardedDelegate: NSWindowDelegate?
         var videoAspect: Double?
 
@@ -1050,10 +1024,6 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 
         func attach(to window: NSWindow) {
             if self.window === window {
-                if window.delegate !== self {
-                    forwardedDelegate = window.delegate
-                    window.delegate = self
-                }
                 return
             }
 
@@ -1061,15 +1031,6 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             self.window = window
             forwardedDelegate = window.delegate
             window.delegate = self
-            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let window = self?.window, window.styleMask.contains(.fullScreen) else { return }
-                var options = NSApp.presentationOptions
-                options.subtract([.hideMenuBar, .hideDock])
-                options.formUnion([.fullScreen, .autoHideToolbar, .autoHideMenuBar, .autoHideDock])
-                if NSApp.presentationOptions != options { NSApp.presentationOptions = options }
-            }
-            presentationTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
 
             if storedWindowedTitlebarAppearsTransparent == nil {
                 storedWindowedTitlebarAppearsTransparent = window.titlebarAppearsTransparent
@@ -1096,14 +1057,11 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 guard window.isVisible, window.styleMask.contains(.fullScreen) == false else { return }
-                self.attach(to: window)
                 window.toggleFullScreen(nil)
             }
         }
 
         func detach() {
-            presentationTimer?.invalidate()
-            presentationTimer = nil
             if let window, window.delegate === self {
                 window.delegate = forwardedDelegate
             }

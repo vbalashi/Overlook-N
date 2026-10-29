@@ -268,20 +268,6 @@ final class AgentServerManager: ObservableObject {
         let path = req.path.components(separatedBy: "?").first ?? req.path
 
         switch (req.method, path) {
-        case ("GET", "/diagnostics/fullscreen"):
-            return .json([
-                "events": FullscreenDiagnostics.events,
-                "active": NSApp.isActive,
-                "options": NSApp.presentationOptions.rawValue,
-                "systemOptions": NSApp.currentSystemPresentationOptions.rawValue,
-                "windows": NSApp.windows.map { window in
-                    ["number": window.windowNumber,
-                     "delegate": String(describing: window.delegate),
-                     "fullscreen": window.styleMask.contains(.fullScreen),
-                     "toolbarVisible": window.toolbar?.isVisible ?? false,
-                     "frame": NSStringFromRect(window.frame)] as [String: Any]
-                }
-            ])
         case ("GET", "/status"):
             return .json([
                 "connected": kvmDeviceManager?.glkvmClient != nil,

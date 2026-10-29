@@ -17,6 +17,7 @@ struct OverlookApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .modifier(NativeFullscreenToolbarBehavior())
                 .environmentObject(appDelegate.webRTCManager)
                 .environmentObject(appDelegate.directH264Manager)
                 .environmentObject(appDelegate.inputManager)
@@ -214,5 +215,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarAgent?.cleanup()
         agentServerManager.stop()
         return .terminateNow
+    }
+}
+
+private struct NativeFullscreenToolbarBehavior: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.windowToolbarFullScreenVisibility(.onHover)
+        } else {
+            content
+        }
     }
 }

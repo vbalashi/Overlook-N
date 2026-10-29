@@ -948,11 +948,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        guard let window = nsView.window else {
-            FullscreenDiagnostics.record("updateNSView window=nil")
-            return
-        }
-        FullscreenDiagnostics.record("updateNSView window=\(window.windowNumber) delegate=\(String(describing: window.delegate))")
+        guard let window = nsView.window else { return }
 
         if context.coordinator.window !== window {
             context.coordinator.didConfigureWindow = true
@@ -1027,7 +1023,6 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         private static let fullscreenDefaultsKey = "overlook.window.fullscreen"
 
         func attach(to window: NSWindow) {
-            FullscreenDiagnostics.record("attach window=\(window.windowNumber) delegate=\(String(describing: window.delegate)) fullscreen=\(window.styleMask.contains(.fullScreen))")
             if self.window === window {
                 return
             }
@@ -1036,14 +1031,6 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             self.window = window
             forwardedDelegate = window.delegate
             window.delegate = self
-
-            if window.styleMask.contains(.fullScreen) {
-                var options = NSApp.presentationOptions
-                options.subtract([.hideMenuBar, .hideDock])
-                options.formUnion([.fullScreen, .autoHideMenuBar, .autoHideDock, .autoHideToolbar])
-                NSApp.presentationOptions = options
-                FullscreenDiagnostics.record("restored window policy=\(NSApp.presentationOptions.rawValue)")
-            }
 
             if storedWindowedTitlebarAppearsTransparent == nil {
                 storedWindowedTitlebarAppearsTransparent = window.titlebarAppearsTransparent
@@ -1186,7 +1173,6 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
     func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
         var options = proposedOptions
         options.insert(.autoHideToolbar)
-        FullscreenDiagnostics.record("willUse window=\(window.windowNumber) proposed=\(proposedOptions.rawValue) returned=\(options.rawValue)")
         return options
     }
 
@@ -1636,12 +1622,4 @@ struct ConnectionsPopoverView: View {
         .environmentObject(InputManager())
         .environmentObject(OCRManager())
         .environmentObject(KVMDeviceManager())
-}
-
-enum FullscreenDiagnostics {
-    static var events: [String] = []
-    static func record(_ text: String) {
-        events.append("\(Date().timeIntervalSince1970): \(text)")
-        if events.count > 100 { events.removeFirst(events.count - 100) }
-    }
 }

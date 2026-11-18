@@ -883,7 +883,7 @@ final class GLKVMClient {
 
         // The saved UI preference does not activate the firmware HID jiggler.
         // Match the device WebUI by applying its runtime parameter as well.
-        try await setHIDParams(["jiggler": response.result.config.mouseJiggle ? "true" : "false"])
+        try await setMouseJiggler(response.result.config.mouseJiggle)
         return response.result.config
     }
 
@@ -906,6 +906,19 @@ final class GLKVMClient {
             contentType: "application/x-www-form-urlencoded",
             responseType: GLKVMResponse<GLKVMEmptyResult>.self
         )
+    }
+
+    func setMouseJiggler(_ enabled: Bool) async throws {
+        let body = try JSONEncoder().encode(["enabled": enabled])
+        do {
+            _ = try await request(method: "POST", path: "api/hid/set_jiggler_config",
+                                  body: body, contentType: "application/json",
+                                  responseType: GLKVMResponse<GLKVMEmptyResult>.self)
+        } catch let error as ClientError {
+            if case .httpError(let status, _) = error, status == 404 || status == 405 {
+                try await setHIDParams(["jiggler": enabled ? "true" : "false"])
+            } else { throw error }
+        }
     }
 
     func setHIDParams(_ params: [String: String]) async throws {

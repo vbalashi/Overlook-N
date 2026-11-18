@@ -1093,7 +1093,7 @@ final class KVMDeviceManager: NSObject, ObservableObject {
                 do {
                     // Restore the saved preference after a firmware/device restart,
                     // just as the device WebUI does when its mouse settings mount.
-                    try await client.setHIDParams(["jiggler": config.mouseJiggle ? "true" : "false"])
+                    try await client.setMouseJiggler(config.mouseJiggle)
                 } catch {
                     OverlookLog.error("Failed to restore mouse jiggle: \(OverlookLog.describe(error))")
                 }

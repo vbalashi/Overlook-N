@@ -32,6 +32,7 @@ actor Recorder {
   try await Task.sleep(nanoseconds: 100_000)
   output += String(data: body, encoding: .utf8)!
  }
+ func enter() { output += "<ENTER>" }
  func reset(failAt: Int = 0) { output = ""; calls = 0; self.failAt = failAt }
 }
 """ + queue + r"""
@@ -39,6 +40,7 @@ final class Harness: @unchecked Sendable {
  private let printQueue = HIDPrintQueue()
  let printSession = URLSession.shared
  let recorder = Recorder()
+ func sendHidKey(key: String) async throws { precondition(key == "Enter"); await recorder.enter() }
  func request<Response>(method: String, path: String, query: [URLQueryItem], body: Data, contentType: String, responseType: Response.Type, sessionOverride: URLSession? = nil) async throws -> Response {
   precondition(path == "api/hid/print")
   precondition(sessionOverride != nil, "Paste must use its dedicated long-timeout session")
@@ -65,8 +67,18 @@ func run() async throws {
  let actual = await h.recorder.output
  let aa = String(repeating:"A",count:1500), bb = String(repeating:"B",count:1500)
  check(actual == aa+bb || actual == bb+aa, "Concurrent pastes interleaved")
+ await h.recorder.reset()
+ async let submitted: Void = h.hidPrint(text: String(repeating:"S",count:1500), submit: true)
+ async let concurrent: Void = h.hidPrint(text: "other", submit: true)
+ _ = try await (submitted, concurrent)
+ let ordered = await h.recorder.output
+ let ss = String(repeating:"S",count:1500) + "<ENTER>"
+ check(ordered == ss + "other<ENTER>" || ordered == "other<ENTER>" + ss, "Enter interleaved with another paste")
+ await h.recorder.reset()
+ try await h.hidPrint(text:"", submit:true)
+ check(await h.recorder.output == "<ENTER>", "Empty submission must press Enter")
  await h.recorder.reset(failAt: 2)
- do { try await h.hidPrint(text: String(repeating:"C",count:1500)); check(false,"Failure was swallowed") } catch TestError.requestedFailure {}
+ do { try await h.hidPrint(text: String(repeating:"C",count:1500), submit: true); check(false,"Failure was swallowed") } catch TestError.requestedFailure {}
  check(await h.recorder.calls == 2, "Paste continued after a failed chunk")
  try await h.hidPrint(text:"next")
  check(await h.recorder.output == String(repeating:"C",count:512)+"next", "Failed paste poisoned queue or duplicated text")

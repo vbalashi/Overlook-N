@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 import Network
 import AppKit
 import CoreImage
@@ -311,8 +312,12 @@ final class AgentServerManager: ObservableObject {
                 if let value = body["speed"], !(value is String) || HIDTypingSpeed(rawValue: value as? String ?? "") == nil {
                     return .error("Invalid speed; use slow, balanced, fast, or turbo")
                 }
+                if let value = body["submit"], CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID() {
+                    return .error("Invalid submit; expected a boolean")
+                }
                 try await client.hidPrint(text: text, slow: body["slow"] as? Bool,
-                                          speed: (body["speed"] as? String).flatMap(HIDTypingSpeed.init(rawValue:)))
+                                          speed: (body["speed"] as? String).flatMap(HIDTypingSpeed.init(rawValue:)),
+                                          submit: body["submit"] as? Bool ?? false)
                 return .json(["ok": true])
             } catch {
                 return .error(error.localizedDescription, status: "500 Internal Server Error")
@@ -599,8 +604,8 @@ final class AgentServerManager: ObservableObject {
              ])],
 
             ["name": "type_text",
-             "description": "Type text on the remote machine via HID",
-             "inputSchema": schema(["text": prop("string", "The text to type"), "slow": prop("boolean", "Override speed with slow (true) or fast (false)"), "speed": prop("string", "Typing speed; defaults to the saved app setting", ["enum": ["slow", "balanced", "fast", "turbo"]])], required: ["text"])],
+             "description": "Type text via HID; optionally press Enter after successful typing",
+             "inputSchema": schema(["text": prop("string", "The text to type"), "submit": prop("boolean", "Press Enter after typing (default false)"), "slow": prop("boolean", "Override speed with slow (true) or fast (false)"), "speed": prop("string", "Typing speed; defaults to the saved app setting", ["enum": ["slow", "balanced", "fast", "turbo"]])], required: ["text"])],
 
             ["name": "press_key",
              "description": "Press a key or shortcut on the remote machine. Examples: 'Enter', 'Escape', 'Tab', 'ctrl+c', 'meta+tab'",
@@ -686,8 +691,12 @@ final class AgentServerManager: ObservableObject {
             if let value = args["speed"], !(value is String) || HIDTypingSpeed(rawValue: value as? String ?? "") == nil {
                 throw MCPError("Invalid speed; use slow, balanced, fast, or turbo")
             }
+            if let value = args["submit"], CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID() {
+                throw MCPError("Invalid submit; expected a boolean")
+            }
             try await client.hidPrint(text: text, slow: args["slow"] as? Bool,
-                                      speed: (args["speed"] as? String).flatMap(HIDTypingSpeed.init(rawValue:)))
+                                      speed: (args["speed"] as? String).flatMap(HIDTypingSpeed.init(rawValue:)),
+                                      submit: args["submit"] as? Bool ?? false)
             return [["type": "text", "text": "Typed: \(text)"]]
 
         case "press_key":

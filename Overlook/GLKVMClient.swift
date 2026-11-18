@@ -1216,10 +1216,10 @@ extension GLKVMClient {
         return chunks
     }
 
-    func hidPrint(text: String, keymap: String? = nil, limit: Int? = nil, slow: Bool? = nil, speed: HIDTypingSpeed? = nil) async throws {
+    func hidPrint(text: String, keymap: String? = nil, limit: Int? = nil, slow: Bool? = nil, speed: HIDTypingSpeed? = nil, submit: Bool = false) async throws {
         let selectedSpeed = slow.map { $0 ? HIDTypingSpeed.slow : .fast } ?? speed ?? .selected
         let chunks = Self.hidPrintChunks(text, limit: limit, maxUTF8Bytes: selectedSpeed.chunkBytes)
-        guard !chunks.isEmpty else { return }
+        guard !chunks.isEmpty || submit else { return }
         // Firmware defaults to truncating at 1024 code points unless limit=0.
         var query = [URLQueryItem(name: "limit", value: "0")]
         if let keymap {
@@ -1242,6 +1242,10 @@ extension GLKVMClient {
                     responseType: GLKVMResponse<GLKVMEmptyResult>.self,
                     sessionOverride: printSession
                 )
+            }
+            if submit {
+                try Task.checkCancellation()
+                try await sendHidKey(key: "Enter")
             }
         }
     }

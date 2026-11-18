@@ -62,6 +62,12 @@ Text is sent sequentially in bounded UTF-8 chunks, with the firmware truncation 
 }
 ```
 
+Set `submit: true` to press Enter after all text chunks succeed, within the same typing queue. The default is `false`. Empty text with `submit: true` presses Enter; newlines in text are preserved and may themselves trigger actions before the final Enter. An error or cancellation stops the operation, but text may already have been delivered; an error during Enter or a lost response can leave submission uncertain. Do not blindly retry: a command could run twice. A successful response confirms input delivery, not command execution or its result. Check the screen afterwards.
+
+For older builds, wait for `/type` to succeed, then call `/key` with `{"key":"Enter"}`. Inspect the screen before Enter when focus or exact input needs checking.
+
+Example: `{"text":"echo hello","submit":true}`. MCP `type_text` accepts the same field.
+
 Optional fields: `speed` is `slow`, `balanced`, `fast`, or `turbo` and defaults to the saved **Keyboard settings → Paste speed** setting. `slow: true/false` is an explicit compatibility override selecting slow/fast. The same options are available on MCP `type_text`.
 
 | Speed | Device key interval | Chunk size | Pause between chunks |

@@ -157,7 +157,10 @@ class WebRTCManager: NSObject, ObservableObject {
 
     private let streamHealthQueue = DispatchQueue(label: "com.overlook.stream-health")
     private var lastVideoFrameTime: CFTimeInterval?
-    private var shouldCaptureVideoFrames = false // Protected by streamHealthQueue.
+    // Capture state shared with the WebRTC render callback is protected by streamHealthQueue.
+    private var shouldCaptureVideoFrames = false
+    private var frameCaptureGeneration = 0
+    private var lastFrameCaptureTime: CFTimeInterval = 0
     private var lastInboundVideoActivityTime: CFTimeInterval?
     private var connectedIceTime: CFTimeInterval?
     private var streamHealthTimer: Timer?
@@ -190,16 +193,14 @@ class WebRTCManager: NSObject, ObservableObject {
     private var nativeHIDGeneration: Int = 0
     private var nativeHIDPendingCandidates: [RTCIceCandidate] = []
 
-    private var isFrameCaptureEnabled: Bool = false
     private enum FrameCaptureReason: Hashable {
         case manual
-        case letterbox
-        case snapshot
+        case snapshot(UUID)
     }
 
     private var frameCaptureReasons: Set<FrameCaptureReason> = []
     private var isFrameRendererAttached = false
-    private var lastFrameCaptureTime: CFTimeInterval = 0
+    private var currentFrameTime: CFTimeInterval?
 
     private var letterboxDetectionTask: Task<Void, Never>?
     private static let letterboxDetectionIntervalSeconds: UInt64 = 2_000_000_000
@@ -747,31 +748,25 @@ class WebRTCManager: NSObject, ObservableObject {
     }
 
     func setFrameCaptureEnabled(_ enabled: Bool) {
-        isFrameCaptureEnabled = enabled
         setFrameCaptureActive(.manual, enabled)
     }
 
     func captureCurrentFrame(timeout: TimeInterval = 1.0) async -> CVPixelBuffer? {
-        await captureCurrentFrame(reason: .snapshot, timeout: timeout)
-    }
-
-    private func captureCurrentFrame(reason: FrameCaptureReason, timeout: TimeInterval = 1.0) async -> CVPixelBuffer? {
-        if let currentFrame {
-            return currentFrame
-        }
-
+        let requestedAt = CACurrentMediaTime()
+        let reason = FrameCaptureReason.snapshot(UUID())
         setFrameCaptureActive(reason, true)
         defer { setFrameCaptureActive(reason, false) }
 
-        let deadline = CACurrentMediaTime() + timeout
-        while CACurrentMediaTime() < deadline {
-            if let currentFrame {
+        let deadline = requestedAt + timeout
+        while frameCaptureReasons.contains(reason), !Task.isCancelled {
+            if let currentFrameTime, currentFrameTime >= requestedAt, let currentFrame {
                 return currentFrame
             }
+            if CACurrentMediaTime() >= deadline { break }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
 
-        return currentFrame
+        return nil
     }
 
     private func setFrameCaptureActive(_ reason: FrameCaptureReason, _ active: Bool) {
@@ -780,30 +775,30 @@ class WebRTCManager: NSObject, ObservableObject {
         } else {
             frameCaptureReasons.remove(reason)
         }
-
         updateFrameRendererSubscription()
-
-        if frameCaptureReasons.isEmpty {
-            currentFrame = nil
-        }
     }
 
     private func updateFrameRendererSubscription() {
-        guard let videoTrack else {
-            isFrameRendererAttached = false
-            return
+        let shouldCapture = videoTrack != nil && !frameCaptureReasons.isEmpty
+        streamHealthQueue.sync {
+            if shouldCaptureVideoFrames != shouldCapture {
+                shouldCaptureVideoFrames = shouldCapture
+                frameCaptureGeneration += 1
+                lastFrameCaptureTime = 0
+            }
+        }
+        if !shouldCapture {
+            currentFrameTime = nil
+            if currentFrame != nil { currentFrame = nil }
         }
 
-        let shouldCapture = !frameCaptureReasons.isEmpty
-        streamHealthQueue.sync { shouldCaptureVideoFrames = shouldCapture }
-        // Keep a lightweight observer attached for frame health and video size.
-        // Copy pixel buffers only while OCR or a screenshot actually needs them.
-        if !isFrameRendererAttached {
+        // Observe frame health continuously, but publish pixel buffers only on demand.
+        if let videoTrack, !isFrameRendererAttached {
             videoTrack.add(self)
             isFrameRendererAttached = true
         }
     }
-    
+
     private func setupDataChannel() {
         guard let peerConnection = peerConnection else { return }
         
@@ -2160,6 +2155,7 @@ class WebRTCManager: NSObject, ObservableObject {
         }
         isFrameRendererAttached = false
         videoTrack = nil
+        updateFrameRendererSubscription()
         remoteAudioTrack = nil
 
         peerConnection?.close()
@@ -2197,6 +2193,7 @@ class WebRTCManager: NSObject, ObservableObject {
         }
         isFrameRendererAttached = false
         videoTrack = nil
+        updateFrameRendererSubscription()
         remoteAudioTrack = nil
         
         peerConnection?.close()
@@ -2222,9 +2219,7 @@ class WebRTCManager: NSObject, ObservableObject {
         videoSize = nil
         sourceContentRectInVideo = nil
         stopLetterboxDetectionTask()
-        isFrameCaptureEnabled = false
         frameCaptureReasons.removeAll()
-        isFrameRendererAttached = false
         inboundVideoKbps = nil
         inboundFps = nil
         inboundVideoPlayoutDelayMs = nil
@@ -2497,23 +2492,24 @@ extension WebRTCManager: @preconcurrency RTCVideoRenderer {
 
         let now = CACurrentMediaTime()
 
-        setLastVideoFrameTime(now)
-        guard streamHealthQueue.sync(execute: { shouldCaptureVideoFrames }) else { return }
-
-        let minInterval: CFTimeInterval = 1.0 / 12.0
-        if now - lastFrameCaptureTime < minInterval {
-            return
+        let captureGeneration = streamHealthQueue.sync { () -> Int? in
+            lastVideoFrameTime = now
+            guard shouldCaptureVideoFrames, now - lastFrameCaptureTime >= 1.0 / 12.0 else { return nil }
+            lastFrameCaptureTime = now
+            return frameCaptureGeneration
         }
-        lastFrameCaptureTime = now
 
-        if let cvBuffer = frame.buffer as? RTCCVPixelBuffer {
-            let pb = cvBuffer.pixelBuffer
-            Task { @MainActor in
-                currentFrame = pb
-            }
+        guard let captureGeneration, let cvBuffer = frame.buffer as? RTCCVPixelBuffer else { return }
+        let pixelBuffer = cvBuffer.pixelBuffer
+        Task { @MainActor in
+            // A frame queued before capture stopped must not repopulate the cleared buffer.
+            guard streamHealthQueue.sync(execute: { frameCaptureGeneration == captureGeneration }) else { return }
+            guard currentFrameTime.map({ now > $0 }) ?? true else { return }
+            currentFrameTime = now
+            currentFrame = pixelBuffer
         }
     }
-    
+
     func setSize(_ size: CGSize) {
         Task { @MainActor in
             if size.width > 0, size.height > 0 {
@@ -2533,7 +2529,8 @@ extension WebRTCManager: @preconcurrency RTCVideoRenderer {
             var attemptsRemaining = maxSampleAttempts
             while !Task.isCancelled, attemptsRemaining > 0 {
                 guard let self else { return }
-                let frame = await self.captureCurrentFrame(reason: .letterbox, timeout: 0.6)
+                let frame = await self.captureCurrentFrame(timeout: 0.6)
+                guard !Task.isCancelled else { return }
                 if let frame, let detected = detector.sample(frame) {
                     let resolved = Self.resolvedLetterboxContentRect(from: detected)
                     await MainActor.run {
@@ -2600,7 +2597,6 @@ extension WebRTCManager: @preconcurrency RTCVideoRenderer {
 
     private func finishLetterboxDetectionTask() {
         letterboxDetectionTask = nil
-        setFrameCaptureActive(.letterbox, false)
     }
 }
 

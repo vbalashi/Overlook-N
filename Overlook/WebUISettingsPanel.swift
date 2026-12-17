@@ -1,6 +1,30 @@
 import SwiftUI
 import AppKit
 
+// Keep short choices compact and let long device names fit the remaining space.
+struct PanelPicker<Selection: Hashable, Options: View>: View {
+    private let title: LocalizedStringKey
+    private let selection: Binding<Selection>
+    private let options: Options
+
+    init(_ title: LocalizedStringKey, selection: Binding<Selection>, @ViewBuilder options: () -> Options) {
+        self.title = title
+        self.selection = selection
+        self.options = options()
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).accessibilityHidden(true).layoutPriority(1)
+            Spacer(minLength: 0)
+            Picker(title, selection: selection) { options }
+                .labelsHidden()
+                .accessibilityLabel(Text(title))
+        }
+        .frame(maxWidth: .infinity, minHeight: 28)
+    }
+}
+
 private struct PanelSwitchStyle: ToggleStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -353,7 +377,7 @@ struct WebUISettingsPanel: View {
                         Group {
                             VStack(alignment: .leading, spacing: 10) {
                                 panelHeading("Playback and quality")
-                                Picker("App playback", selection: $videoBackendRawValue) {
+                                PanelPicker("App playback", selection: $videoBackendRawValue) {
                                     ForEach(VideoPlaybackBackendKind.allCases) { backend in
                                         Text(backend.displayName).tag(backend.rawValue)
                                     }
@@ -364,7 +388,7 @@ struct WebUISettingsPanel: View {
                                     set: { $0.videoProcessing = $1 },
                                     defaultValue: "low_latency_first"
                                 )
-                                Picker("Mode", selection: modeBinding) {
+                                PanelPicker("Mode", selection: modeBinding) {
                                     ForEach(processingOptions, id: \.0) { value, label in
                                         Text(label).tag(value)
                                     }
@@ -373,7 +397,7 @@ struct WebUISettingsPanel: View {
                                     webRTCManager.setPreferLowLatencyPlayout(newValue == "low_latency_first")
                                 }
 
-                                Picker("Quality", selection: qualitySelection) {
+                                PanelPicker("Quality", selection: qualitySelection) {
                                     ForEach(videoQualityPresetOptions, id: \.tag) { preset in
                                         Text(preset.label).tag(preset.tag)
                                     }
@@ -389,7 +413,7 @@ struct WebUISettingsPanel: View {
 
                                 DisclosureGroup("Device mode and EDID", isExpanded: $displayOptions) {
                                     VStack(alignment: .leading, spacing: 10) {
-                                        Picker("Device mode", selection: bindingString(
+                                        PanelPicker("Device mode", selection: bindingString(
                                             get: { $0.videoMode },
                                             set: { $0.videoMode = $1 },
                                             defaultValue: "webrtc"
@@ -399,7 +423,7 @@ struct WebUISettingsPanel: View {
                                             }
                                         }
 
-                                        Picker("FEC Packets", selection: bindingInt(
+                                        PanelPicker("FEC Packets", selection: bindingInt(
                                             get: { $0.fecPackets },
                                             set: { $0.fecPackets = $1 },
                                             defaultValue: 20
@@ -410,7 +434,7 @@ struct WebUISettingsPanel: View {
                                         }
                                         .disabled(config?.videoMode != "flex_fec")
 
-                                        Picker("EDID", selection: edidSelection) {
+                                        PanelPicker("EDID", selection: edidSelection) {
                                             ForEach(edidOptions, id: \.id) { opt in
                                                 Text(opt.label).tag(opt.id)
                                             }
@@ -447,7 +471,7 @@ struct WebUISettingsPanel: View {
 
                                 Divider()
                                 panelHeading("Display")
-                                Picker("Orientation", selection: bindingInt(
+                                PanelPicker("Orientation", selection: bindingInt(
                                     get: { $0.orientation },
                                     set: { $0.orientation = $1 },
                                     defaultValue: 0
@@ -458,7 +482,7 @@ struct WebUISettingsPanel: View {
                                     Text("270°").tag(270)
                                 }
 
-                                Picker("View", selection: bindingString(
+                                PanelPicker("View", selection: bindingString(
                                     get: { $0.videoLayout },
                                     set: { $0.videoLayout = $1 },
                                     defaultValue: "fit_screen"
@@ -600,7 +624,7 @@ struct WebUISettingsPanel: View {
                                                 scheduleStreamerApply()
                                             }
 
-                                    Picker("Resolution", selection: streamerResolutionSelection) {
+                                    PanelPicker("Resolution", selection: streamerResolutionSelection) {
                                         Text("Auto").tag("")
                                         Text("1920x1080").tag("1920x1080")
                                         Text("1600x900").tag("1600x900")
@@ -713,7 +737,7 @@ struct WebUISettingsPanel: View {
                                         .labelsHidden()
                                 }
 
-                                Picker("Scroll direction", selection: bindingString(
+                                PanelPicker("Scroll direction", selection: bindingString(
                                     get: { $0.reverseScrolling },
                                     set: { $0.reverseScrolling = $1 },
                                     defaultValue: "STANDARD"
@@ -752,7 +776,7 @@ struct WebUISettingsPanel: View {
                                     defaultValue: false
                                 ))
 
-                                Picker("Mouse mode", selection: bindingBool(
+                                PanelPicker("Mouse mode", selection: bindingBool(
                                     get: { $0.isAbsoluteMouse },
                                     set: { $0.isAbsoluteMouse = $1 },
                                     defaultValue: true
@@ -776,7 +800,7 @@ struct WebUISettingsPanel: View {
 
                         DisclosureGroup("Keyboard settings", isExpanded: $isKeyboardExpanded) {
                             VStack(alignment: .leading, spacing: 10) {
-                                Picker("Paste speed", selection: $typingSpeedRawValue) {
+                                PanelPicker("Paste speed", selection: $typingSpeedRawValue) {
                                     ForEach(HIDTypingSpeed.allCases, id: \.rawValue) { speed in
                                         Text(speed.title).tag(speed.rawValue)
                                     }
@@ -797,7 +821,7 @@ struct WebUISettingsPanel: View {
                                     defaultValue: false
                                 ))
 
-                                Picker("Keymap", selection: bindingString(
+                                PanelPicker("Keymap", selection: bindingString(
                                     get: { $0.keymap },
                                     set: { $0.keymap = $1 },
                                     defaultValue: "en-us"
@@ -835,7 +859,7 @@ struct WebUISettingsPanel: View {
                             Toggle("Mute microphone", isOn: microphoneMutedBinding)
                                 .disabled(!webRTCManager.micEnabled)
                             Divider()
-                            Picker("Output device", selection: $audioOutputDeviceUID) {
+                            PanelPicker("Output device", selection: $audioOutputDeviceUID) {
                                 Text("System Default").tag("")
                                 if !audioOutputDeviceUID.isEmpty,
                                    audioOutputDevices.contains(where: { $0.uid == audioOutputDeviceUID }) == false {
@@ -845,7 +869,7 @@ struct WebUISettingsPanel: View {
                                     Text(device.name).tag(device.uid)
                                 }
                             }
-                            Picker("Input device", selection: $audioInputDeviceUID) {
+                            PanelPicker("Input device", selection: $audioInputDeviceUID) {
                                 Text("System Default").tag("")
                                 if !audioInputDeviceUID.isEmpty,
                                    audioInputDevices.contains(where: { $0.uid == audioInputDeviceUID }) == false {
@@ -890,7 +914,7 @@ struct WebUISettingsPanel: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(PanelTone.muted)
                             Toggle("Auto-resume last connection on launch", isOn: $autoResumeLastConnection)
-                            Picker("App appearance", selection: $appAppearance) {
+                            PanelPicker("App appearance", selection: $appAppearance) {
                                 ForEach(appAppearanceOptions, id: \.0) { value, label in
                                     Text(label).tag(value)
                                 }
@@ -950,7 +974,7 @@ struct WebUISettingsPanel: View {
 
                         DisclosureGroup("KVM system and web interface", isExpanded: $isSystemExpanded) {
                             VStack(alignment: .leading, spacing: 10) {
-                                Picker("Color mode", selection: bindingString(
+                                PanelPicker("Color mode", selection: bindingString(
                                     get: { $0.themeMode },
                                     set: { $0.themeMode = $1 },
                                     defaultValue: "0"
@@ -960,7 +984,7 @@ struct WebUISettingsPanel: View {
                                     }
                                 }
 
-                                Picker("Language", selection: bindingString(
+                                PanelPicker("Language", selection: bindingString(
                                     get: { $0.language },
                                     set: { $0.language = $1 },
                                     defaultValue: "en"
@@ -994,7 +1018,7 @@ struct WebUISettingsPanel: View {
                                     defaultValue: true
                                 ))
 
-                                Picker("Timezone", selection: timezoneBinding) {
+                                PanelPicker("Timezone", selection: timezoneBinding) {
                                     ForEach(timezoneOptions, id: \.0) { value, label in
                                         Text(label).tag(value)
                                     }
@@ -1071,6 +1095,7 @@ struct WebUISettingsPanel: View {
                 .padding(.vertical, 16)
             }
             .id(tab)
+            .transition(.opacity)
             .overlay(alignment: .topTrailing) {
                 if isApplying || isApplyingEdid || isApplyingStreamer {
                     ProgressView().controlSize(.mini).padding(10).allowsHitTesting(false)

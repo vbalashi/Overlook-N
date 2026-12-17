@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var controlsClosing = false
     private var protectTopEdge: Bool { cleanFullscreen && isConnected }
     private let panelDuration = 0.28
+    @Namespace private var tabHighlight
     @State private var controlTab: ControlTab = .session
     @State private var showDetails = true
     @State private var choosingDevice = false
@@ -416,43 +417,54 @@ struct ContentView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(tab == controlTab ? Color.primary : PanelTone.muted)
                             .frame(maxWidth: .infinity, minHeight: 28)
-                            .background(tab == controlTab ? PanelTone.selected : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                            .background {
+                                if tab == controlTab {
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .fill(PanelTone.selected)
+                                        .matchedGeometryEffect(id: "selection", in: tabHighlight)
+                                }
+                            }
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(tab == controlTab ? .isSelected : [])
                 }
             }
+            .animation(reduceMotion || !controlsOpen ? nil : .smooth(duration: 0.24), value: controlTab)
             .padding(3)
             .background(PanelTone.track, in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 16)
             .padding(.bottom, 4)
 
-            if controlTab == .session {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if isConnected { quickActions }
-                        sessionControls
+            // Keep the settings model mounted across tabs, including Session.
+            ZStack(alignment: .top) {
+                if controlTab == .session {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if isConnected { quickActions }
+                            sessionControls
+                        }
+                        .padding(.horizontal, 20).padding(.vertical, 16)
                     }
-                    .padding(16)
                 }
+                WebUISettingsPanel(
+                    isPresented: controlsOpen,
+                    isFullscreen: isFullscreen,
+                    onToggleFullscreen: {
+                        guard let window = windowRef else { return }
+                        DispatchQueue.main.async { window.toggleFullScreen(nil) }
+                    },
+                    tab: controlTab,
+                    onReconnect: {
+                        openControls(.session)
+                        reconnectCurrentSession()
+                    }
+                )
+                .opacity(controlTab == .session ? 0 : 1)
+                .allowsHitTesting(controlTab != .session)
+                .accessibilityHidden(controlTab == .session)
             }
-            WebUISettingsPanel(
-                isPresented: controlsOpen,
-                isFullscreen: isFullscreen,
-                onToggleFullscreen: {
-                    guard let window = windowRef else { return }
-                    DispatchQueue.main.async { window.toggleFullScreen(nil) }
-                },
-                tab: controlTab,
-                onReconnect: {
-                    openControls(.session)
-                    reconnectCurrentSession()
-                }
-            )
-            .frame(height: controlTab == .session ? 0 : nil)
-            .clipped()
-            .accessibilityHidden(controlTab == .session)
+            .animation(reduceMotion || !controlsOpen ? nil : .easeInOut(duration: 0.16), value: controlTab)
         }
         .font(.system(size: 13))
         .frame(maxWidth: 384, maxHeight: .infinity, alignment: .top)
@@ -1638,7 +1650,7 @@ struct ConnectionsPopoverView: View {
                 }
             }
             if !isConnected || choosingDevice {
-                Picker("Device", selection: $selectedDevice) {
+                PanelPicker("Device", selection: $selectedDevice) {
                     Text("Select Device").tag(nil as KVMDevice?)
                     ForEach(devices) { device in
                         Text(device.name).tag(device as KVMDevice?)

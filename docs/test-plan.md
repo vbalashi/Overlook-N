@@ -276,6 +276,13 @@ Before calling the branch usable:
 
 ## Fullscreen controls and Video refresh (1.1.2)
 
-- Leave Hide toolbar in full screen off. Enter fullscreen via More or the native View menu. Open controls from the toolbar while it is visible. Check that the device name and close button remain below the toolbar. Compare the video bounds with the panel closed and open.
-- Enable Hide toolbar in full screen. Move to the top edge, switch apps and return. Check menu and Dock behavior in the other app. Open controls via Shift-Command-K and exit via More. Confirm ordinary toolbar access in the window. Repeat with saved fullscreen placement.
+- Leave Hide toolbar and macOS menu bar off. Enter fullscreen via More or the native View menu. Open controls from the toolbar while it is visible. Check that the device name and close button remain below the toolbar. Compare the video bounds with the panel closed and open.
+- Enable Hide toolbar and macOS menu bar. Move to the top edge, switch apps and return. Check menu and Dock behavior in the other app. Open controls via Shift-Command-K and exit via More. Confirm ordinary toolbar access in the window. Repeat with saved fullscreen placement.
 - With a device connected, visit Video, Session and Video again. Ensure the top picker stays fixed, no progress row appears, and no streamer or EDID settings are written by loading. Close and reopen controls to fetch a fresh snapshot. Manually change a preset only on a test device.
+
+## Fullscreen top edge and panel
+
+- With a connected device and More → Hide toolbar and macOS menu bar enabled, enter native fullscreen. Push the pointer against the physical top for a second. Neither menu nor title bar should cover the remote image. Repeat after re-entry, relaunch in fullscreen and switching back from Finder, on both displays.
+- Check Dock and menu access in Finder. Back in the session, disable the setting, then re-enable and disconnect. Each release should restore native menu behavior. Exit via ⇧⌘K → More and confirm normal window controls.
+- Toggle the panel quickly with ⇧⌘K, Escape and an outside click. Check for stray host input, unchanged background brightness, and immediate transitions with Reduce Motion.
+- In light and dark appearance, hover, focus and open App appearance. Check the closed value stays in system text color through window activation changes. Check the selected tab is gray and the status colors are distinct.

@@ -878,8 +878,8 @@ struct WebUISettingsPanel: View {
                     case .more:
                         VStack(alignment: .leading, spacing: 10) {
                             panelHeading("Overlook on this Mac")
-                            Toggle("Hide toolbar in full screen", isOn: $cleanFullscreen)
-                            Text("Use ⇧⌘K for controls. The macOS menu bar can still appear at the top edge.")
+                            Toggle("Hide toolbar and macOS menu bar", isOn: $cleanFullscreen)
+                            Text("In full screen, the menu bar and Dock stay hidden while the connected window is active. Press ⇧⌘K → More to exit.")
                                 .font(.caption)
                                 .foregroundStyle(PanelTone.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1066,7 +1066,7 @@ struct WebUISettingsPanel: View {
                     }
                 }
                 .toggleStyle(PanelSwitchStyle())
-                .tint(.blue)
+                .tint(nil)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
             }

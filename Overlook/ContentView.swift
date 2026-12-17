@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var selectedDevice: KVMDevice?
     @State private var isConnected = false
     @State private var controlsOpen = false
+    @State private var controlsClosing = false
+    private let panelDuration = 0.28
     @State private var controlTab: ControlTab = .session
     @State private var showDetails = true
     @State private var choosingDevice = false
@@ -148,7 +150,7 @@ struct ContentView: View {
         ZStack(alignment: .trailing) {
             VideoSurfaceView(onReconnect: reconnectCurrentSession)
                 .ignoresSafeArea(edges: isFullscreen ? .all : [])
-                .allowsHitTesting(!controlsOpen)
+                .allowsHitTesting(!controlsOpen && !controlsClosing)
 
             if isStreamPaused {
                 VStack(spacing: 10) {
@@ -175,19 +177,20 @@ struct ContentView: View {
         }
         .overlay(alignment: .trailing) {
             ZStack(alignment: .trailing) {
-                if controlsOpen {
-                    Color.black.opacity(0.12)
+                if controlsOpen || controlsClosing {
+                    Color.clear
+                        .contentShape(Rectangle())
                         .ignoresSafeArea()
                         .onTapGesture { controlsOpen = false }
                 }
-                if floatingControls && !controlsOpen {
+                if floatingControls && !controlsOpen && !controlsClosing {
                     FloatingControlsButton { openControls(.session) }
                 }
                 controlPanel
                     // Reserve space for the detached title bar only in the overlay.
                     .padding(.top, isFullscreen ? 52 : 0)
                     .offset(x: controlsOpen ? 0 : 420)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: controlsOpen)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: panelDuration), value: controlsOpen)
                     .allowsHitTesting(controlsOpen)
                     .accessibilityHidden(!controlsOpen)
                     .disabled(!controlsOpen)
@@ -195,7 +198,8 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             .clipped()
         }
-        .background(WindowAspectRatioSetter(sessionWindow: windowRef, videoSize: activeVideoStatus.videoSize))
+        .background(WindowAspectRatioSetter(sessionWindow: windowRef, videoSize: activeVideoStatus.videoSize,
+                                            protectTopEdge: cleanFullscreen && isConnected))
         .background(WindowTitleSetter(title: windowTitle))
         .background(WindowReferenceSetter(window: $windowRef))
         .preferredColorScheme(preferredColorScheme)
@@ -216,7 +220,15 @@ struct ContentView: View {
             }
         }
         .onChange(of: controlsOpen) { _, open in
+            controlsClosing = !open && !reduceMotion
             if !open { panelPaste = false }
+            updateInputCaptureForUIOverlays()
+        }
+        .task(id: controlsClosing) {
+            guard controlsClosing else { return }
+            // Keep the click shield and input suspension until the panel clears.
+            do { try await Task.sleep(for: .seconds(panelDuration)) } catch { return }
+            controlsClosing = false
             updateInputCaptureForUIOverlays()
         }
         .onChange(of: showingManualConnect) { _, _ in
@@ -965,7 +977,7 @@ struct ContentView: View {
 
     @MainActor
     private func updateInputCaptureForUIOverlays() {
-        let overlayOpen = controlsOpen
+        let overlayOpen = controlsOpen || controlsClosing
             || showingManualConnect || showingPasswordPrompt
 
         if overlayOpen {
@@ -1035,6 +1047,8 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     let sessionWindow: NSWindow?
     let videoSize: CGSize?
 
+    let protectTopEdge: Bool
+
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
@@ -1046,6 +1060,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         guard let window = sessionWindow, nsView.window === window else { return }
 
+        context.coordinator.protectTopEdge = protectTopEdge
         if context.coordinator.window !== window && !context.coordinator.didConfigureWindow {
             context.coordinator.didConfigureWindow = true
             let coordinator = context.coordinator
@@ -1126,6 +1141,42 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         private static let screenIDDefaultsKey = "overlook.window.screenID"
         private static let fullscreenDefaultsKey = "overlook.window.fullscreen"
 
+        var protectTopEdge = false {
+            didSet {
+                if oldValue != protectTopEdge { updatePresentation() }
+            }
+        }
+        private var fullscreenReady = false
+        private var previousPresentation: NSApplication.PresentationOptions?
+
+        // The menu and Dock policy is process-wide. Own it only while the
+        // connected session is key, outside native fullscreen transitions.
+        // AppKit sets the native rollover policy as it finishes entering a
+        // Space. Apply our override on the next turn, after that write.
+        @objc func schedulePresentationUpdate(_ notification: Notification? = nil) {
+            DispatchQueue.main.async { [weak self] in self?.updatePresentation() }
+        }
+
+        private func updatePresentation() {
+            guard protectTopEdge, fullscreenReady, NSApp.isActive,
+                  window?.isKeyWindow == true else {
+                restorePresentation()
+                return
+            }
+            guard previousPresentation == nil else { return }
+            var options = NSApp.presentationOptions
+            previousPresentation = options
+            options.subtract([.autoHideMenuBar, .autoHideDock, .autoHideToolbar])
+            options.formUnion([.hideMenuBar, .hideDock])
+            NSApp.presentationOptions = options
+        }
+
+        @objc private func restorePresentation(_ notification: Notification? = nil) {
+            guard let previousPresentation else { return }
+            self.previousPresentation = nil
+            NSApp.presentationOptions = previousPresentation
+        }
+
         func attach(to window: NSWindow) {
             if self.window === window {
                 return
@@ -1135,6 +1186,13 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             self.window = window
             forwardedDelegate = window.delegate
             window.delegate = self
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(schedulePresentationUpdate), name: NSWindow.didBecomeKeyNotification, object: window)
+            center.addObserver(self, selector: #selector(restorePresentation), name: NSWindow.didResignKeyNotification, object: window)
+            center.addObserver(self, selector: #selector(schedulePresentationUpdate), name: NSApplication.didBecomeActiveNotification, object: NSApp)
+            center.addObserver(self, selector: #selector(restorePresentation), name: NSApplication.willResignActiveNotification, object: NSApp)
+            fullscreenReady = window.styleMask.contains(.fullScreen)
+            schedulePresentationUpdate()
 
             if storedWindowedTitlebarAppearsTransparent == nil {
                 storedWindowedTitlebarAppearsTransparent = window.titlebarAppearsTransparent
@@ -1149,6 +1207,8 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             didRestoreSavedPlacement = true
 
             guard !window.styleMask.contains(.fullScreen) else { return }
+            // Frame restoration can synchronously save a windowed placement.
+            let restoreFullscreen = UserDefaults.standard.bool(forKey: Self.fullscreenDefaultsKey)
             window.setFrameAutosaveName("OverlookMainWindow")
 
             if let savedFrame = Self.savedFrame() {
@@ -1158,7 +1218,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
                 didInitialResizeForAspect = true
             }
 
-            guard UserDefaults.standard.bool(forKey: Self.fullscreenDefaultsKey) else { return }
+            guard restoreFullscreen else { return }
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 guard window.isVisible, window.styleMask.contains(.fullScreen) == false else { return }
@@ -1167,6 +1227,9 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         }
 
         func detach() {
+            NotificationCenter.default.removeObserver(self)
+            fullscreenReady = false
+            restorePresentation()
             if let window, window.delegate === self {
                 window.delegate = forwardedDelegate
             }
@@ -1318,6 +1381,8 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        fullscreenReady = false
+        restorePresentation()
         if let window = notification.object as? NSWindow {
             savePlacement(window: window, fullscreen: isClosingFromFullscreen ? true : nil)
         }
@@ -1343,10 +1408,14 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
         }
         savePlacement(window: window, fullscreen: true)
         applyFullscreenChrome(window: window)
+        fullscreenReady = true
+        schedulePresentationUpdate()
         forwardedDelegate?.windowDidEnterFullScreen?(notification)
     }
 
     func windowWillExitFullScreen(_ notification: Notification) {
+        fullscreenReady = false
+        restorePresentation()
         if let window = notification.object as? NSWindow {
             if let stored = storedWindowedToolbarIsVisible { window.toolbar?.isVisible = stored }
             savePlacement(window: window, fullscreen: isClosingFromFullscreen ? true : false)
@@ -1436,8 +1505,8 @@ enum PanelTone {
     }
 
     static let surface = adaptive(0xF9FAFC, 0x292E38)
-    static let track = adaptive(0xE5E9F0, 0x191E27)
-    static let selected = adaptive(0xFFFFFF, 0x475363)
+    static let track = adaptive(0xDEDFE1, 0x202124)
+    static let selected = adaptive(0xF5F5F6, 0x505054)
     static let tile = adaptive(0xE9EEF6, 0x363D49)
     static let muted = adaptive(0x505F73, 0xB3BDCF)
     static let blue = adaptive(0x125DBA, 0x8CC5FF)

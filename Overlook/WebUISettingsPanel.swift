@@ -382,8 +382,8 @@ struct WebUISettingsPanel: View {
 
                                 Text(videoQualityPresetDetails(for: selectedVideoQualityPreset))
                                     .lineLimit(2, reservesSpace: true)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(PanelTone.muted)
                                     .textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
 
@@ -479,11 +479,11 @@ struct WebUISettingsPanel: View {
 
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Active streamer params")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(PanelTone.muted)
                                     Text(activeStreamerParamsText)
                                         .lineLimit(3, reservesSpace: true)
-                                        .font(.caption)
+                                        .font(.system(size: 12))
                                         .textSelection(.enabled)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
@@ -782,8 +782,8 @@ struct WebUISettingsPanel: View {
                                     }
                                 }
                                 Text("If characters are missed, choose Slow. Changes apply to the next paste.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(PanelTone.muted)
 
                                 Toggle("Bad Link Mode", isOn: bindingBool(
                                     get: { $0.badLinkMode },
@@ -818,7 +818,7 @@ struct WebUISettingsPanel: View {
                                                     .frame(maxWidth: .infinity, alignment: .leading)
                                                 Text(shortcut.keys.joined(separator: "+"))
                                                     .foregroundColor(.secondary)
-                                                    .font(.caption)
+                                                    .font(.system(size: 12))
                                             }
                                         }
                                     }
@@ -880,15 +880,15 @@ struct WebUISettingsPanel: View {
                             panelHeading("Overlook on this Mac")
                             Toggle("Hide toolbar and macOS menu bar", isOn: $cleanFullscreen)
                             Text("In full screen, the menu bar and Dock stay hidden while the connected window is active. Press ⇧⌘K → More to exit.")
-                                .font(.caption)
+                                .font(.system(size: 12))
                                 .foregroundStyle(PanelTone.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                             Button(isFullscreen ? "Exit Full Screen" : "Enter Full Screen", action: onToggleFullscreen)
                             Divider()
                             Toggle("Floating controls button", isOn: $floatingControls)
                             Text("Drag the button to move it. Press ⇧⌘K to open or close controls.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 12))
+                                .foregroundStyle(PanelTone.muted)
                             Toggle("Auto-resume last connection on launch", isOn: $autoResumeLastConnection)
                             Picker("App appearance", selection: $appAppearance) {
                                 ForEach(appAppearanceOptions, id: \.0) { value, label in
@@ -932,8 +932,8 @@ struct WebUISettingsPanel: View {
                                     ))
                                 } else {
                                     Text("USB function state is unavailable on this model or firmware.")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(PanelTone.muted)
                                 }
 
                                 if isApplyingUSBFunction {
@@ -942,8 +942,8 @@ struct WebUISettingsPanel: View {
                                 }
 
                                 Text("The device enforces its USB endpoint limit; unsupported combinations are rejected without changing the saved state.")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(PanelTone.muted)
                             }
                             .padding(.top, 6)
                         }
@@ -973,8 +973,8 @@ struct WebUISettingsPanel: View {
                                 Divider()
 
                                 Text("GLKVM Web Interface")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(PanelTone.muted)
 
                                 TextField("Browser tab name", text: bindingString(
                                     get: { $0.tabTitle ?? "GLKVM" },

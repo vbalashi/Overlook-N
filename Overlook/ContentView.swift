@@ -18,6 +18,7 @@ struct ContentView: View {
     @State private var isConnected = false
     @State private var controlsOpen = false
     @State private var controlsClosing = false
+    private var protectTopEdge: Bool { cleanFullscreen && isConnected }
     private let panelDuration = 0.28
     @State private var controlTab: ControlTab = .session
     @State private var showDetails = true
@@ -188,8 +189,8 @@ struct ContentView: View {
                 }
                 controlPanel
                     // Reserve space for the detached title bar only in the overlay.
-                    .padding(.top, isFullscreen ? 52 : 0)
-                    .offset(x: controlsOpen ? 0 : 420)
+                    .padding(.top, isFullscreen && !protectTopEdge ? 44 : 0)
+                    .offset(x: controlsOpen ? 0 : 440)
                     .animation(reduceMotion ? nil : .easeInOut(duration: panelDuration), value: controlsOpen)
                     .allowsHitTesting(controlsOpen)
                     .accessibilityHidden(!controlsOpen)
@@ -199,7 +200,8 @@ struct ContentView: View {
             .clipped()
         }
         .background(WindowAspectRatioSetter(sessionWindow: windowRef, videoSize: activeVideoStatus.videoSize,
-                                            protectTopEdge: cleanFullscreen && isConnected))
+                                            protectTopEdge: protectTopEdge,
+                                            panelOpen: controlsOpen, panelClosing: controlsClosing))
         .background(WindowTitleSetter(title: windowTitle))
         .background(WindowReferenceSetter(window: $windowRef))
         .preferredColorScheme(preferredColorScheme)
@@ -456,8 +458,10 @@ struct ContentView: View {
         .frame(maxWidth: 384, maxHeight: .infinity, alignment: .top)
         .background(PanelTone.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.10)))
-        .padding(12)
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.16)))
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.16), radius: 10, x: 0, y: 2)
+        .padding(20)
     }
 
     private var quickActions: some View {
@@ -1048,6 +1052,8 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     let videoSize: CGSize?
 
     let protectTopEdge: Bool
+    let panelOpen: Bool
+    let panelClosing: Bool
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -1061,6 +1067,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         guard let window = sessionWindow, nsView.window === window else { return }
 
         context.coordinator.protectTopEdge = protectTopEdge
+        context.coordinator.panelState = panelOpen ? .open : panelClosing ? .closing : .closed
         if context.coordinator.window !== window && !context.coordinator.didConfigureWindow {
             context.coordinator.didConfigureWindow = true
             let coordinator = context.coordinator
@@ -1146,6 +1153,13 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
                 if oldValue != protectTopEdge { updatePresentation() }
             }
         }
+        enum PanelState { case closed, open, closing }
+        var panelState: PanelState = .closed {
+            didSet {
+                // Check both ends of dismissal, including instant Reduce Motion changes.
+                if oldValue != panelState { schedulePresentationUpdate() }
+            }
+        }
         private var fullscreenReady = false
         private var previousPresentation: NSApplication.PresentationOptions?
 
@@ -1163,12 +1177,14 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
                 restorePresentation()
                 return
             }
-            guard previousPresentation == nil else { return }
-            var options = NSApp.presentationOptions
-            previousPresentation = options
+            // AppKit can change the rollover policy while the panel takes focus.
+            // Keep the original snapshot for exit, even if we repair it again.
+            let current = NSApp.presentationOptions
+            if previousPresentation == nil { previousPresentation = current }
+            var options = current
             options.subtract([.autoHideMenuBar, .autoHideDock, .autoHideToolbar])
             options.formUnion([.hideMenuBar, .hideDock])
-            NSApp.presentationOptions = options
+            if options != current { NSApp.presentationOptions = options }
         }
 
         @objc private func restorePresentation(_ notification: Notification? = nil) {

@@ -37,10 +37,10 @@ cd "$(dirname "$0")"
 
 DEST_DIR="build/$(echo "$CONFIG" | tr '[:upper:]' '[:lower:]')"
 if [[ "$CONFIG" == "Debug" ]]; then
-  PRODUCT_NAME_OVERRIDE="Overlook Debug"
+  PRODUCT_NAME_OVERRIDE="Overlook N Debug"
   BUNDLE_ID_OVERRIDE="com.overlook.app.debug"
 else
-  PRODUCT_NAME_OVERRIDE="Overlook"
+  PRODUCT_NAME_OVERRIDE="Overlook N"
   BUNDLE_ID_OVERRIDE="com.overlook.app"
 fi
 
@@ -54,8 +54,8 @@ BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 run_xcodebuild() {
   xcodebuild \
-    -project Overlook.xcodeproj \
-    -scheme Overlook \
+    -project "Overlook N.xcodeproj" \
+    -scheme "Overlook N" \
     -configuration "$CONFIG" \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
@@ -70,7 +70,7 @@ run_xcodebuild() {
     "$@"
 }
 
-echo "Building Overlook ($CONFIG)..."
+echo "Building Overlook N ($CONFIG)..."
 run_xcodebuild build "$@"
 
 BUILT_PRODUCTS_DIR=$(run_xcodebuild \

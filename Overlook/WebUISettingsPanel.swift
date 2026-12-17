@@ -992,7 +992,7 @@ struct WebUISettingsPanel: View {
 
                     case .more:
                         VStack(alignment: .leading, spacing: 10) {
-                            panelHeading("Overlook on this Mac")
+                            panelHeading("Overlook N on this Mac")
                             Toggle("Hide toolbar and macOS menu bar", isOn: $cleanFullscreen)
                             Text("In full screen, the menu bar and Dock stay hidden while the connected window is active. Press ⇧⌘K → More to exit.")
                                 .font(.system(size: 12))
@@ -2023,7 +2023,7 @@ private struct AppVersionSection: View {
             }
 
             HStack(spacing: 10) {
-                Button("About Overlook") {
+                Button("About Overlook N") {
                     NSApp.orderFrontStandardAboutPanel(options: appVersion.aboutPanelOptions)
                 }
 
@@ -2063,7 +2063,7 @@ struct AppVersion {
     }
 
     var copyString: String {
-        var parts = ["Overlook \(displayVersion) (\(build))"]
+        var parts = ["Overlook N \(displayVersion) (\(build))"]
         if let buildDate { parts.append("built \(buildDate)") }
         if let gitCommit { parts.append("commit \(gitCommit)") }
         return parts.joined(separator: ", ")

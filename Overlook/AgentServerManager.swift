@@ -593,7 +593,7 @@ final class AgentServerManager: ObservableObject {
         }
         return [
             ["name": "get_status",
-             "description": "Check whether Overlook is connected to a KVM device",
+             "description": "Check whether Overlook N is connected to a KVM device",
              "inputSchema": schema()],
 
             ["name": "take_screenshot",

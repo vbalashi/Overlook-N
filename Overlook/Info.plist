@@ -30,9 +30,9 @@
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Overlook connects to KVM devices on your local network.</string>
+	<string>Overlook N connects to KVM devices on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Overlook needs microphone access to send audio to the remote device.</string>
+	<string>Overlook N needs microphone access to send audio to the remote device.</string>
 	<key>OverlookBuildDate</key>
 	<string>$(OVERLOOK_BUILD_DATE)</string>
 	<key>OverlookGitCommit</key>

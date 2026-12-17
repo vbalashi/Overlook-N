@@ -2,20 +2,20 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Debug Overlook",
+      "name": "Debug Overlook N",
       "type": "lldb",
       "request": "launch",
-      "program": "${workspaceFolder}/build/debug/Overlook.app/Contents/MacOS/Overlook",
+      "program": "${workspaceFolder}/build/debug/Overlook N Debug.app/Contents/MacOS/Overlook N Debug",
       "cwd": "${workspaceFolder}",
       "terminal": "console",
       "preLaunchTask": "build-overlook-debug",
       "stopOnEntry": false
     },
     {
-      "name": "Attach to Overlook",
+      "name": "Attach to Overlook N",
       "type": "lldb",
       "request": "attach",
-      "program": "${workspaceFolder}/build/debug/Overlook.app/Contents/MacOS/Overlook",
+      "program": "${workspaceFolder}/build/debug/Overlook N Debug.app/Contents/MacOS/Overlook N Debug",
       "waitFor": true
     }
   ]

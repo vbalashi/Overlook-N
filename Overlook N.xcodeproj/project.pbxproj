@@ -75,7 +75,7 @@
 		02000051 /* AgentServerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentServerManager.swift; sourceTree = "<group>"; };
 		02000052 /* QuickPasteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPasteManager.swift; sourceTree = "<group>"; };
 		02000053 /* QuickPasteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPasteView.swift; sourceTree = "<group>"; };
-		03000001 /* Overlook.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Overlook.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		03000001 /* Overlook N.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Overlook N.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -142,7 +142,7 @@
 		05000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				03000001 /* Overlook.app */,
+				03000001 /* Overlook N.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -150,9 +150,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		06000001 /* Overlook */ = {
+		06000001 /* Overlook N */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 07000001 /* Build configuration list for PBXNativeTarget "Overlook" */;
+			buildConfigurationList = 07000001 /* Build configuration list for PBXNativeTarget "Overlook N" */;
 			buildPhases = (
 				08000001 /* Sources */,
 				04000001 /* Frameworks */,
@@ -162,12 +162,12 @@
 			);
 			dependencies = (
 			);
-			name = Overlook;
+			name = "Overlook N";
 			packageProductDependencies = (
 				14000001 /* WebRTC */,
 			);
-			productName = Overlook;
-			productReference = 03000001 /* Overlook.app */;
+			productName = "Overlook N";
+			productReference = 03000001 /* Overlook N.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -186,7 +186,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 11000001 /* Build configuration list for PBXProject "Overlook" */;
+			buildConfigurationList = 11000001 /* Build configuration list for PBXProject "Overlook N" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -202,7 +202,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				06000001 /* Overlook */,
+				06000001 /* Overlook N */,
 			);
 		};
 /* End PBXProject section */
@@ -400,7 +400,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.1.3;
 				OVERLOOK_GIT_COMMIT = local;
 				OVERLOOK_BUILD_DATE = "";
 				OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -Wno-deprecated-declarations";
@@ -432,7 +432,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.1.3;
 				OVERLOOK_GIT_COMMIT = local;
 				OVERLOOK_BUILD_DATE = "";
 				OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -Wno-deprecated-declarations";
@@ -447,7 +447,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		07000001 /* Build configuration list for PBXNativeTarget "Overlook" */ = {
+		07000001 /* Build configuration list for PBXNativeTarget "Overlook N" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				12000003 /* Debug */,
@@ -456,7 +456,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		11000001 /* Build configuration list for PBXProject "Overlook" */ = {
+		11000001 /* Build configuration list for PBXProject "Overlook N" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				12000001 /* Debug */,

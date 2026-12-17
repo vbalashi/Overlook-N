@@ -103,7 +103,7 @@ struct ContentView: View {
                 deviceLabel = device.type.displayName
             }
         } else {
-            deviceLabel = "Overlook"
+            deviceLabel = "KVM"
         }
 
         let connectionState: String
@@ -134,7 +134,7 @@ struct ContentView: View {
             fps = "— fps dynamic"
         }
 
-        return "Overlook - \(deviceLabel) / \(connectionState) / \(resolution) / \(kbps) / \(fps)"
+        return "Overlook N - \(deviceLabel) / \(connectionState) / \(resolution) / \(kbps) / \(fps)"
     }
 
     private func applyAppAppearance() {
@@ -382,7 +382,7 @@ struct ContentView: View {
     }
 
     private var panelDeviceName: String {
-        guard let device = kvmDeviceManager.connectedDevice else { return "Overlook" }
+        guard let device = kvmDeviceManager.connectedDevice else { return "Overlook N" }
         return device.name == "Manual KVM @ \(device.connectionString)" ? device.connectionString : device.name
     }
 

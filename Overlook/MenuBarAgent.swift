@@ -97,7 +97,7 @@ class MenuBarAgent: NSObject, ObservableObject {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem?.button {
-            button.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "Overlook")
+            button.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "Overlook N")
             button.action = #selector(statusItemClicked)
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -109,7 +109,7 @@ class MenuBarAgent: NSObject, ObservableObject {
     private func createMenu() {
         menu = NSMenu()
 
-        let showItem = NSMenuItem(title: "Show Overlook", action: #selector(showMainWindowAction), keyEquivalent: "")
+        let showItem = NSMenuItem(title: "Show Overlook N", action: #selector(showMainWindowAction), keyEquivalent: "")
         showItem.target = self
         menu?.addItem(showItem)
         menu?.addItem(NSMenuItem.separator())
@@ -165,7 +165,7 @@ class MenuBarAgent: NSObject, ObservableObject {
         menu?.addItem(NSMenuItem.separator())
         
         // Quit
-        let quitItem = NSMenuItem(title: "Quit Overlook", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Overlook N", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu?.addItem(quitItem)
 
@@ -588,10 +588,10 @@ class MenuBarAgent: NSObject, ObservableObject {
         guard let button = statusItem?.button else { return }
         
         if isConnected {
-            button.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "Overlook - Connected")
+            button.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "Overlook N - Connected")
             button.contentTintColor = .systemGreen
         } else {
-            button.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "Overlook - Disconnected")
+            button.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "Overlook N - Disconnected")
             button.contentTintColor = .labelColor
         }
     }
@@ -668,7 +668,7 @@ struct MenuBarView: View {
             HStack {
                 Image(systemName: "display.2")
                     .font(.title2)
-                Text("Overlook")
+                Text("Overlook N")
                     .font(.headline)
                 Spacer()
                 Button("Show") {

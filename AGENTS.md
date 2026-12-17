@@ -16,8 +16,8 @@ them before continuing.
 ```
 
 Use the wrapper for local verification. It produces
-`build/debug/Overlook Debug.app` for debug builds and
-`build/release/Overlook.app` for release builds.
+`build/debug/Overlook N Debug.app` for debug builds and
+`build/release/Overlook N.app` for release builds.
 Deliver the ordinary release app by default; use Debug only when explicitly
 requested or needed for a debugging session. The wrapper defaults to Release,
 stamps each build with its UTC date and build number, and records the source commit.
@@ -25,10 +25,10 @@ Increment MARKETING_VERSION in both project configurations for a new app version
 
 **Resolve Swift package dependencies:**
 ```bash
-xcodebuild -resolvePackageDependencies -project Overlook.xcodeproj -scheme Overlook
+xcodebuild -resolvePackageDependencies -project "Overlook N.xcodeproj" -scheme "Overlook N"
 ```
 
-Normal development is done via Xcode (`Overlook.xcodeproj`, scheme `Overlook`). There are no unit tests in this project.
+Normal development is done via Xcode (`Overlook N.xcodeproj`, scheme `Overlook N`). There are no unit tests in this project.
 
 ## Architecture Overview
 

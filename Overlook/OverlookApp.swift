@@ -45,7 +45,7 @@ struct OverlookApp: App {
             )
 
             CommandGroup(replacing: .appInfo) {
-                Button("About Overlook") {
+                Button("About Overlook N") {
                     NSApp.orderFrontStandardAboutPanel(options: AppVersion.current.aboutPanelOptions)
                 }
             }

@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    name: Build Overlook (macOS)
+    name: Build Overlook N (macOS)
     runs-on: macos-latest
 
     strategy:
@@ -42,15 +42,15 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -resolvePackageDependencies \
-            -project Overlook.xcodeproj \
-            -scheme Overlook
+            -project "Overlook N.xcodeproj" \
+            -scheme "Overlook N"
 
       - name: Build (${{ matrix.configuration }})
         run: |
           set -euo pipefail
           xcodebuild build \
-            -project Overlook.xcodeproj \
-            -scheme Overlook \
+            -project "Overlook N.xcodeproj" \
+            -scheme "Overlook N" \
             -configuration "${{ matrix.configuration }}" \
             -sdk macosx \
             -destination "platform=macOS" \

@@ -17,7 +17,7 @@ file log is much cleaner than unified logging for WebRTC and device diagnostics.
 ## Local Build Contract
 
 - Build with `./build.sh -c debug`.
-- Launch `build/debug/Overlook Debug.app`.
+- Launch `build/debug/Overlook N Debug.app`.
 - Trust harness results only from the latest canonical debug bundle.
 
 ## Git Hygiene Contract

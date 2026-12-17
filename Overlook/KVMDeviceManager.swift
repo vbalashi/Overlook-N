@@ -44,7 +44,7 @@ enum DevicePasswordStore {
         if status == errSecItemNotFound {
             var item = attributes
             item[kSecValueData as String] = data
-            item[kSecAttrLabel as String] = "Overlook — \(user)@\(host):\(port)"
+            item[kSecAttrLabel as String] = "Overlook N — \(user)@\(host):\(port)"
             status = SecItemAdd(item as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw StorageError(status: status) }

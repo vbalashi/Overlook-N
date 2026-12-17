@@ -23,11 +23,11 @@ Expected:
 
 - Xcode resolves the WebRTC package.
 - Build succeeds.
-- App is copied to `build/debug/Overlook Debug.app`.
+- App is copied to `build/debug/Overlook N Debug.app`.
 
 If build fails, check first:
 
-- `Overlook.xcodeproj/project.pbxproj` includes new Swift files:
+- `Overlook N.xcodeproj/project.pbxproj` includes new Swift files:
   - `AgentServerManager.swift`
   - `QuickPasteManager.swift`
   - `QuickPasteView.swift`
@@ -36,7 +36,7 @@ If build fails, check first:
 
 ## Manual App Smoke Test
 
-1. Launch `build/debug/Overlook Debug.app`.
+1. Launch `build/debug/Overlook N Debug.app`.
 2. Press `⇧⌘K` if needed and select Session.
 3. Run scan.
 4. Connect to a discovered device.

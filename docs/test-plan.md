@@ -37,7 +37,7 @@ If build fails, check first:
 ## Manual App Smoke Test
 
 1. Launch `build/debug/Overlook Debug.app`.
-2. Open the Connections popover.
+2. Press `⇧⌘K` if needed and select Session.
 3. Run scan.
 4. Connect to a discovered device.
 5. If auth is required, enter the password.
@@ -63,7 +63,7 @@ Check:
 - `Cmd+Shift+S` reaches the remote as `Meta+Shift+S` and opens Windows snipping.
 - `Esc` exits snippet OCR mode.
 - `Cmd` alone opens the remote Windows Start menu.
-- `Cmd+Tab` reaches the remote as `Meta+Tab`.
+- `Cmd+Tab` and `Cmd+Shift+Tab` switch Mac apps without sending Meta+Tab to the remote computer.
 - `Option+Tab` reaches the remote as `Alt+Tab`; verify explicitly on EU/UK keyboards.
 - Releasing modifier keys after a local shortcut does not leave Shift/Command stuck on the remote.
 
@@ -128,7 +128,7 @@ Expected:
 
 ## Quick Paste Test
 
-1. Open the Quick Paste toolbar button.
+1. Open Session and click Paste.
 2. Add/edit snippets if the UI supports it.
 3. Trigger a snippet while a remote text field is focused.
 
@@ -140,7 +140,7 @@ Expected:
 
 ## Agent API Setup
 
-1. Open Settings.
+1. Press `⇧⌘K` and select More.
 2. Expand Agent API.
 3. Enable Agent HTTP API.
 4. Copy the API key.
@@ -258,7 +258,7 @@ Before calling the branch usable:
 - App launches after quit/reopen.
 - Auto-resume works when enabled and does nothing surprising when disabled.
 - Settings panel can open/close repeatedly while connected.
-- Connections popover can scan while disconnected.
+- Session can scan while disconnected.
 - Reconnect button works after stream loss.
 - Agent API can be disabled and re-enabled without restarting the app.
 - API key regeneration invalidates old token.

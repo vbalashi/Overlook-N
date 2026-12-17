@@ -1,16 +1,23 @@
 # Overlook N
 
-A native macOS console for GL.iNet Comet KVM devices. Control a remote computer from its first boot screen, change video quality while watching the result, and copy text out of a BIOS or terminal with on-device OCR.
+Overlook N is a native macOS app for GL.iNet Comet KVM devices. Control a remote computer from its boot screen, adjust video quality live, and copy text from the video with on-device OCR.
 
-**Version 1.1.2** · macOS 14 or later · [Build from source](#build-from-source) · [Keyboard shortcuts](#keyboard-shortcuts)
+**[Download Overlook N 1.1.2 for Apple silicon](https://github.com/vbalashi/Overlook/releases/download/v1.1.2/Overlook-N-1.1.2-macOS-arm64.zip)** · macOS 14 or later · [Release notes and checksum](https://github.com/vbalashi/Overlook/releases/tag/v1.1.2) · [Build from source](#build-from-source)
 
 ![Overlook N with a remote Windows desktop on the left and the Session panel showing video, HID and network statistics on the right](OverlookScreenshot.png)
 
-*Live session in Overlook N 1.1.2 over native WebRTC. The device address is hidden.*
+*Native WebRTC at 1920 × 1080 and 60 fps with the Ultra-high preset. The device address is hidden.*
 
-## What changed in this fork
+## Get started
 
-Overlook N builds on [Ross Cawston’s Overlook](https://github.com/rcawston/Overlook). Press **⇧⌘K** to open the controls over the live picture. The panel keeps keyboard and mouse input local while you use it. The video stays at the same size and brightness.
+1. Download the **arm64 ZIP** above and unzip it. Quit any running copy before moving **Overlook.app** to **Applications**. The download requires an Apple silicon Mac (M1 or later).
+2. Open **Overlook**. The app is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, [review Apple’s guidance](https://support.apple.com/en-us/102445). If you trust this download, use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
+3. In **Session**, scan for a device or choose **Manual Connect**. Enter the device address and sign in.
+4. When prompted, grant **Overlook** access in **System Settings → Privacy & Security → Accessibility** for keyboard and mouse capture. Close the panel to control the remote machine.
+
+## Session controls
+
+Press **⇧⌘K** to open or close the panel. You can also press **Esc** or click outside to close it. While the panel is open, keyboard and mouse input stay on your Mac. The video keeps its size and brightness.
 
 | Tab | What you can do |
 | --- | --- |
@@ -24,7 +31,7 @@ Overlook N builds on [Ross Cawston’s Overlook](https://github.com/rcawston/Ove
 
 **Session recovery.** If the device session expires, Overlook can sign in again using saved credentials and retry settings reads. It never replays input or configuration changes during this recovery.
 
-**Video and input.** The app supports native WebRTC signaling with a Janus fallback. It uses the native HID data channel when available and falls back to WebSocket input. [Direct H.264](docs/direct-h264-troubleshooting.md) is optional and requires a compatible device media endpoint. Switching video backends reconnects the stream.
+**Video and input.** The app supports native WebRTC signaling with a Janus fallback. It uses the native HID data channel when available and falls back to WebSocket input. [Direct H.264](docs/direct-h264-troubleshooting.md) is optional and requires a compatible device media endpoint. Switching video backends reconnects the stream. Use WebRTC for audio and microphone support.
 
 ## Compatibility
 
@@ -33,7 +40,7 @@ Overlook N builds on [Ross Cawston’s Overlook](https://github.com/rcawston/Ove
 | [GL-RM10 Comet Pro](https://www.gl-inet.com/products/gl-rm10) | [1.11.0 beta 3](https://forum.gl-inet.com/t/1-11-0-release1-is-now-in-testing-for-rm10/72875) | Native WebRTC, keyboard and mouse input, video presets |
 | GL-RM4PE | 1.10.1 release 3 | Native WebRTC video and HID connection |
 
-These combinations were tested during development. Available controls vary by model and firmware. The screenshot above shows **1920 × 1080 at 60 fps** with the Ultra-high preset.
+These combinations were tested during development. Available controls vary by model and firmware.
 
 ## Build from source
 
@@ -46,11 +53,7 @@ cd Overlook
 open build/release/Overlook.app
 ```
 
-The app still appears as **Overlook** in macOS. Quit any running copy before rebuilding. The build script replaces the local app and removes duplicate Overlook builds.
-
-1. In **Session**, scan for a device or choose **Manual Connect** and enter its address.
-2. Connect and sign in. When prompted, allow Overlook in **System Settings → Privacy & Security → Accessibility** for keyboard and mouse capture.
-3. Close the panel to control the remote machine. Press **⇧⌘K** to bring it back.
+Quit any running copy before rebuilding. The build script replaces the local app and removes duplicate Overlook builds.
 
 ## Keyboard shortcuts
 
@@ -59,6 +62,7 @@ The app still appears as **Overlook** in macOS. Quit any running copy before reb
 | **⇧⌘K** | Open or close session controls |
 | **⇧⌘C** | Drag over text in the video to copy it to the Mac clipboard using Apple Vision |
 | **⇧⌘V** | Type the Mac clipboard into the focused remote field over HID |
+| **⌘Tab** or **⇧⌘Tab** | Switch between Mac apps while remote input is captured |
 | **Esc** | Close the controls or cancel an OCR selection |
 
 If a remote console misses characters, choose **Input → Keyboard settings → Paste speed → Slow**. During capture, most other shortcuts go to the remote computer. Command acts as its Meta or Windows key.

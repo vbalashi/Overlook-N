@@ -8,7 +8,7 @@ transport.
 
 Press **⇧⌘K** and open **Video → App playback**.
 
-- `WebRTC`: existing Janus/WebRTC video path.
+- `WebRTC`: native WebRTC signaling with a Janus fallback.
 - `Direct H.264`: `/api/media/ws` video path, decoded locally with
   VideoToolbox.
 

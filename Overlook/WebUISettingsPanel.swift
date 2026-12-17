@@ -1,6 +1,24 @@
 import SwiftUI
 import AppKit
 
+// Reserve the trailing inset for the system scrollbar. On Macs with
+// always-visible scrollbars its width would otherwise shift longer tabs.
+struct PanelScrollView<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { panel in
+            ScrollView {
+                content()
+                    .frame(width: max(0, panel.size.width - 40), alignment: .leading)
+                    .padding(.leading, 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 16)
+            }
+        }
+    }
+}
+
 // Keep short choices compact and let long device names fit the remaining space.
 struct PanelPicker<Selection: Hashable, Options: View>: View {
     private let title: LocalizedStringKey
@@ -368,7 +386,7 @@ struct WebUISettingsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
+            PanelScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     switch tab {
                     case .session:
@@ -1091,8 +1109,6 @@ struct WebUISettingsPanel: View {
                 }
                 .toggleStyle(PanelSwitchStyle())
                 .tint(nil)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
             }
             .id(tab)
             .transition(.opacity)

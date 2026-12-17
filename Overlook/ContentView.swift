@@ -439,12 +439,11 @@ struct ContentView: View {
             // Keep the settings model mounted across tabs, including Session.
             ZStack(alignment: .top) {
                 if controlTab == .session {
-                    ScrollView {
+                    PanelScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             if isConnected { quickActions }
                             sessionControls
                         }
-                        .padding(.horizontal, 20).padding(.vertical, 16)
                     }
                 }
                 WebUISettingsPanel(

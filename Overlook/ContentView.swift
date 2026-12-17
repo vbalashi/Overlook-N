@@ -447,6 +447,7 @@ struct ContentView: View {
                     }
                 }
                 WebUISettingsPanel(
+                    canSendShortcuts: isConnected && !isStreamPaused && !isConnectionBusy,
                     isPresented: controlsOpen,
                     isFullscreen: isFullscreen,
                     onToggleFullscreen: {

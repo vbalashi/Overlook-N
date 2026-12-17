@@ -75,7 +75,62 @@ private struct PanelSwitchStyle: ToggleStyle {
     }
 }
 
+private struct RemoteShortcutButton: View {
+    let shortcut: GLKVMSystemConfigShortcut
+    let send: () -> Void
+    @State private var hovered = false
+
+    private func keyName(_ key: String) -> String {
+        switch key.lowercased() {
+        case "controlleft", "controlright", "control", "ctrl": return "Ctrl"
+        case "altleft", "altright", "alt": return "Alt"
+        case "shiftleft", "shiftright", "shift": return "Shift"
+        case "metaleft", "metaright", "meta": return "Meta"
+        case "delete": return "Del"
+        default: return key.hasPrefix("Key") && key.count == 4 ? String(key.suffix(1)) : key
+        }
+    }
+
+    var body: some View {
+        Button(action: send) {
+            HStack(spacing: 8) {
+                Text(shortcut.label)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) {
+                        ForEach(shortcut.keys.indices, id: \.self) { index in
+                            Text(keyName(shortcut.keys[index]))
+                                .font(.system(size: 12, weight: .medium))
+                                .padding(.horizontal, 7)
+                                .frame(minWidth: 24, minHeight: 23)
+                                .background(PanelTone.surface, in: RoundedRectangle(cornerRadius: 5))
+                                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.primary.opacity(0.16)))
+                                .shadow(color: .black.opacity(0.12), radius: 0.5, y: 1)
+                        }
+                    }
+                    .fixedSize()
+                    Text(shortcut.keys.map(keyName).joined(separator: " + "))
+                        .font(.system(size: 12, weight: .medium))
+                        .multilineTextAlignment(.trailing)
+                }
+                .layoutPriority(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(hovered ? PanelTone.track : PanelTone.tile, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityLabel("Send \(shortcut.label) to remote computer")
+        .help("Send \(shortcut.keys.joined(separator: " + ")) to the remote computer")
+    }
+}
+
 struct WebUISettingsPanel: View {
+    let canSendShortcuts: Bool
+    @State private var sendingShortcut = false
     @EnvironmentObject var webRTCManager: WebRTCManager
     @EnvironmentObject var inputManager: InputManager
     @EnvironmentObject var kvmDeviceManager: KVMDeviceManager
@@ -378,6 +433,28 @@ struct WebUISettingsPanel: View {
 
     private func resolvedEdid(for option: EDIDOption) -> String? {
         edidOverrides[option.id] ?? option.edid
+    }
+
+    private var shortcutAvailable: Bool {
+        guard let client = kvmDeviceManager.glkvmClient else { return false }
+        return isPresented && tab == .input && canSendShortcuts && !sendingShortcut
+            && !isLoading && loadedClient == ObjectIdentifier(client)
+    }
+
+    private func sendShortcut(_ shortcut: GLKVMSystemConfigShortcut) {
+        guard shortcutAvailable, !shortcut.keys.isEmpty,
+              let client = kvmDeviceManager.glkvmClient else { return }
+        sendingShortcut = true
+        Task { @MainActor in
+            defer { sendingShortcut = false }
+            guard kvmDeviceManager.glkvmClient === client else { return }
+            do {
+                try await client.sendHidShortcut(keys: shortcut.keys)
+            } catch {
+                guard kvmDeviceManager.glkvmClient === client else { return }
+                recordError("Could not send \(shortcut.label). \(error.localizedDescription)")
+            }
+        }
     }
 
     private func panelHeading(_ title: String) -> some View {
@@ -851,17 +928,13 @@ struct WebUISettingsPanel: View {
 
                                 if let shortcuts = config?.shortcuts, !shortcuts.isEmpty {
                                     VStack(alignment: .leading, spacing: 6) {
-                                        Text("Shortcuts")
-                                            .font(.subheadline)
-
-                                        ForEach(shortcuts, id: \.self) { shortcut in
-                                            HStack(alignment: .firstTextBaseline) {
-                                                Text(shortcut.label)
-                                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                                Text(shortcut.keys.joined(separator: "+"))
-                                                    .foregroundColor(.secondary)
-                                                    .font(.system(size: 12))
+                                        panelHeading("Send remote shortcut")
+                                        ForEach(shortcuts.indices, id: \.self) { index in
+                                            let shortcut = shortcuts[index]
+                                            RemoteShortcutButton(shortcut: shortcut) {
+                                                sendShortcut(shortcut)
                                             }
+                                            .disabled(!shortcutAvailable || shortcut.keys.isEmpty)
                                         }
                                     }
                                 }

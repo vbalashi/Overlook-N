@@ -1,13 +1,52 @@
 import SwiftUI
 import AppKit
 
+private struct PanelSwitchStyle: ToggleStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 12) {
+                configuration.label.multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Capsule()
+                    .fill(configuration.isOn ? Color.blue : PanelTone.switchOff)
+                    .frame(width: 34, height: 22)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle().fill(.white).frame(width: 18, height: 18)
+                            .shadow(color: .black.opacity(0.18), radius: 1, y: 1)
+                            .padding(2)
+                    }
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isOn)
+            }
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.65)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+        }
+    }
+}
+
 struct WebUISettingsPanel: View {
     @EnvironmentObject var webRTCManager: WebRTCManager
     @EnvironmentObject var inputManager: InputManager
     @EnvironmentObject var kvmDeviceManager: KVMDeviceManager
     @EnvironmentObject var agentServerManager: AgentServerManager
 
-    @Binding var isPresented: Bool
+    let isPresented: Bool
+    let isFullscreen: Bool
+    let onToggleFullscreen: () -> Void
+    let tab: ControlTab
+    @AppStorage("overlook.cleanFullscreen") private var cleanFullscreen = false
+    let onReconnect: () -> Void
+    @AppStorage("overlook.floatingControls") private var floatingControls = false
+    @State private var displayOptions = false
 
     @AppStorage(HIDTypingSpeed.defaultsKey) private var typingSpeedRawValue: String = HIDTypingSpeed.fast.rawValue
 
@@ -23,6 +62,7 @@ struct WebUISettingsPanel: View {
     private struct SettingsLoadIdentity: Equatable {
         let isPresented: Bool
         let client: ObjectIdentifier?
+        let wantsSettings: Bool
     }
 
     @State private var config: GLKVMSystemConfig?
@@ -53,10 +93,8 @@ struct WebUISettingsPanel: View {
     @State private var showingErrorHistory: Bool = false
     @State private var showingRebootConfirmation: Bool = false
 
-    @State private var isVideoExpanded = true
     @State private var isRemoteExpanded = true
     @State private var isKeyboardExpanded = true
-    @State private var isAudioExpanded = false
     @State private var isUSBExpanded = false
     @State private var isSystemExpanded = false
     @State private var isNetworkExpanded = false
@@ -67,7 +105,7 @@ struct WebUISettingsPanel: View {
     @State private var currentEdid: String = ""
     @State private var selectedEdidOption: String = "CUSTOMIZE"
     @State private var customEdidDraft: String = ""
-    @State private var isProgrammaticEdidSelectionUpdate: Bool = false
+    @State private var loadedClient: ObjectIdentifier?
 
     @State private var selectedVideoQualityPreset: Int = 1
 
@@ -104,7 +142,6 @@ struct WebUISettingsPanel: View {
 
     @FocusState private var focusedStreamerField: StreamerField?
 
-    private let panelBackground = Color(NSColor.windowBackgroundColor)
     private let processingOptions: [(String, String)] = [
         ("low_latency_first", "Low latency"),
         ("quality_first", "Smart"),
@@ -301,525 +338,503 @@ struct WebUISettingsPanel: View {
         edidOverrides[option.id] ?? option.edid
     }
 
+    private func panelHeading(_ title: String) -> some View {
+        Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(PanelTone.blue)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text("Settings")
-                    .font(.headline)
-                Spacer()
-                if isLoading || isApplying || isApplyingEdid {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                if isApplyingStreamer {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Button(action: { withAnimation(.easeInOut(duration: 0.2)) { isPresented = false } }) {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.borderless)
-            }
-            .padding()
-
-            Divider()
-
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    DisclosureGroup("Video", isExpanded: $isVideoExpanded) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Picker("App playback", selection: $videoBackendRawValue) {
-                                ForEach(VideoPlaybackBackendKind.allCases) { backend in
-                                    Text(backend.displayName).tag(backend.rawValue)
-                                }
-                            }
-
-                            let modeBinding = bindingString(
-                                get: { $0.videoProcessing },
-                                set: { $0.videoProcessing = $1 },
-                                defaultValue: "low_latency_first"
-                            )
-                            Picker("Mode", selection: modeBinding) {
-                                ForEach(processingOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
-                                }
-                            }
-                            .onChange(of: modeBinding.wrappedValue) { _, newValue in
-                                webRTCManager.setPreferLowLatencyPlayout(newValue == "low_latency_first")
-                            }
-
-                            Picker("Quality", selection: $selectedVideoQualityPreset) {
-                                ForEach(videoQualityPresetOptions, id: \.tag) { preset in
-                                    Text("\(preset.label) (\(preset.details))").tag(preset.tag)
-                                }
-                            }
-                            .disabled(kvmDeviceManager.glkvmClient == nil || isLoading || isApplying || isApplyingStreamer || isApplyingEdid)
-                            .onChange(of: selectedVideoQualityPreset) { _, newValue in
-                                guard isLoading == false else { return }
-                                Task { await applyVideoQualityPreset(newValue) }
-                            }
-
-                            Text("Preset sends: \(videoQualityPresetDetails(for: selectedVideoQualityPreset))")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Picker("Device mode", selection: bindingString(
-                                get: { $0.videoMode },
-                                set: { $0.videoMode = $1 },
-                                defaultValue: "webrtc"
-                            )) {
-                                ForEach(transferOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
-                                }
-                            }
-
-                            Picker("FEC Packets", selection: bindingInt(
-                                get: { $0.fecPackets },
-                                set: { $0.fecPackets = $1 },
-                                defaultValue: 20
-                            )) {
-                                ForEach(fecPacketOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
-                                }
-                            }
-                            .disabled(config?.videoMode != "flex_fec")
-
-                            Picker("EDID", selection: $selectedEdidOption) {
-                                ForEach(edidOptions, id: \.id) { opt in
-                                    Text(opt.label).tag(opt.id)
-                                }
-                            }
-                            .disabled(kvmDeviceManager.glkvmClient == nil || isLoading || isApplyingEdid)
-                            .onChange(of: selectedEdidOption) { _, newValue in
-                                guard isProgrammaticEdidSelectionUpdate == false else { return }
-                                guard newValue != "CUSTOMIZE" else { return }
-                                guard let opt = edidOptions.first(where: { $0.id == newValue }), let edid = resolvedEdid(for: opt) else { return }
-                                Task { await applyEdid(edid) }
-                            }
-
-                            if selectedEdidOption == "CUSTOMIZE" {
-                                TextEditor(text: $customEdidDraft)
-                                    .font(.body)
-                                    .frame(minHeight: 90, maxHeight: 160)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6)
-                                            .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                                    )
-                                    .disabled(kvmDeviceManager.glkvmClient == nil || isApplyingEdid)
-
-                                HStack {
-                                    Button("Apply custom EDID") {
-                                        Task { await applyEdid(customEdidDraft) }
+                    switch tab {
+                    case .session:
+                        EmptyView()
+                    case .video:
+                        Group {
+                            VStack(alignment: .leading, spacing: 10) {
+                                panelHeading("Playback and quality")
+                                Picker("App playback", selection: $videoBackendRawValue) {
+                                    ForEach(VideoPlaybackBackendKind.allCases) { backend in
+                                        Text(backend.displayName).tag(backend.rawValue)
                                     }
-                                    .disabled(
-                                        kvmDeviceManager.glkvmClient == nil ||
-                                            isApplyingEdid ||
-                                            customEdidDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    )
-
-                                    Spacer()
                                 }
-                            }
 
-                            Picker("Orientation", selection: bindingInt(
-                                get: { $0.orientation },
-                                set: { $0.orientation = $1 },
-                                defaultValue: 0
-                            )) {
-                                Text("0°").tag(0)
-                                Text("90°").tag(90)
-                                Text("180°").tag(180)
-                                Text("270°").tag(270)
-                            }
-
-                            Picker("View", selection: bindingString(
-                                get: { $0.videoLayout },
-                                set: { $0.videoLayout = $1 },
-                                defaultValue: "fit_screen"
-                            )) {
-                                ForEach(videoLayoutOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
+                                let modeBinding = bindingString(
+                                    get: { $0.videoProcessing },
+                                    set: { $0.videoProcessing = $1 },
+                                    defaultValue: "low_latency_first"
+                                )
+                                Picker("Mode", selection: modeBinding) {
+                                    ForEach(processingOptions, id: \.0) { value, label in
+                                        Text(label).tag(value)
+                                    }
                                 }
-                            }
+                                .onChange(of: modeBinding.wrappedValue) { _, newValue in
+                                    webRTCManager.setPreferLowLatencyPlayout(newValue == "low_latency_first")
+                                }
 
-                            Toggle("Show Cursor", isOn: bindingBool(
-                                get: { $0.showCursor },
-                                set: { $0.showCursor = $1 },
-                                defaultValue: true
-                            ))
+                                Picker("Quality", selection: qualitySelection) {
+                                    ForEach(videoQualityPresetOptions, id: \.tag) { preset in
+                                        Text(preset.label).tag(preset.tag)
+                                    }
+                                }
+                                .disabled(kvmDeviceManager.glkvmClient == nil || isLoading || isApplying || isApplyingStreamer || isApplyingEdid)
 
-                            Toggle("Hide system cursor over stream", isOn: $hideSystemCursorOverStream)
-                            Toggle("Reduce stream when hidden", isOn: $reduceHiddenStreamQuality)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Active streamer params")
+                                Text(videoQualityPresetDetails(for: selectedVideoQualityPreset))
+                                    .lineLimit(2, reservesSpace: true)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
-                                Text(activeStreamerParamsText)
-                                    .font(.caption)
                                     .textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
-                            }
 
-                            if selectedVideoQualityPreset == videoQualityCustomTag {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Streamer")
-                                        .font(.subheadline)
+                                DisclosureGroup("Device mode and EDID", isExpanded: $displayOptions) {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        Picker("Device mode", selection: bindingString(
+                                            get: { $0.videoMode },
+                                            set: { $0.videoMode = $1 },
+                                            defaultValue: "webrtc"
+                                        )) {
+                                            ForEach(transferOptions, id: \.0) { value, label in
+                                                Text(label).tag(value)
+                                            }
+                                        }
+
+                                        Picker("FEC Packets", selection: bindingInt(
+                                            get: { $0.fecPackets },
+                                            set: { $0.fecPackets = $1 },
+                                            defaultValue: 20
+                                        )) {
+                                            ForEach(fecPacketOptions, id: \.0) { value, label in
+                                                Text(label).tag(value)
+                                            }
+                                        }
+                                        .disabled(config?.videoMode != "flex_fec")
+
+                                        Picker("EDID", selection: edidSelection) {
+                                            ForEach(edidOptions, id: \.id) { opt in
+                                                Text(opt.label).tag(opt.id)
+                                            }
+                                        }
+                                        .disabled(kvmDeviceManager.glkvmClient == nil || isLoading || isApplyingEdid)
+
+                                        if selectedEdidOption == "CUSTOMIZE" {
+                                            TextEditor(text: $customEdidDraft)
+                                                .font(.body)
+                                                .frame(minHeight: 90, maxHeight: 160)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 6)
+                                                        .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                                                )
+                                                .disabled(kvmDeviceManager.glkvmClient == nil || isApplyingEdid)
+
+                                            HStack {
+                                                Button("Apply custom EDID") {
+                                                    Task { await applyEdid(customEdidDraft) }
+                                                }
+                                                .disabled(
+                                                    kvmDeviceManager.glkvmClient == nil ||
+                                                        isApplyingEdid ||
+                                                        customEdidDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                                )
+
+                                                Spacer()
+                                            }
+                                        }
+
+                                    }
+                                    .padding(.top, 6)
+                                }
+
+                                Divider()
+                                panelHeading("Display")
+                                Picker("Orientation", selection: bindingInt(
+                                    get: { $0.orientation },
+                                    set: { $0.orientation = $1 },
+                                    defaultValue: 0
+                                )) {
+                                    Text("0°").tag(0)
+                                    Text("90°").tag(90)
+                                    Text("180°").tag(180)
+                                    Text("270°").tag(270)
+                                }
+
+                                Picker("View", selection: bindingString(
+                                    get: { $0.videoLayout },
+                                    set: { $0.videoLayout = $1 },
+                                    defaultValue: "fit_screen"
+                                )) {
+                                    ForEach(videoLayoutOptions, id: \.0) { value, label in
+                                        Text(label).tag(value)
+                                    }
+                                }
+
+                                Toggle("Show Cursor", isOn: bindingBool(
+                                    get: { $0.showCursor },
+                                    set: { $0.showCursor = $1 },
+                                    defaultValue: true
+                                ))
+
+                                Toggle("Hide system cursor over stream", isOn: $hideSystemCursorOverStream)
+                                Toggle("Reduce stream when hidden", isOn: $reduceHiddenStreamQuality)
+
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Active streamer params")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    Text(activeStreamerParamsText)
+                                        .lineLimit(3, reservesSpace: true)
+                                        .font(.caption)
+                                        .textSelection(.enabled)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+
+                                if selectedVideoQualityPreset == videoQualityCustomTag {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("Streamer")
+                                            .font(.subheadline)
+
+                                        HStack {
+                                            Text("FPS")
+                                            Spacer()
+                                            TextField("", text: $streamerDesiredFpsText)
+                                                .frame(width: 70)
+                                                .textFieldStyle(.roundedBorder)
+                                                .multilineTextAlignment(.trailing)
+                                                .focused($focusedStreamerField, equals: .fps)
+                                                .onSubmit {
+                                                    focusedStreamerField = nil
+                                                }
+                                            Stepper(
+                                                "",
+                                                value: $streamerDesiredFps,
+                                                in: (streamerLimits?.desiredFps.min ?? 1)...(streamerLimits?.desiredFps.max ?? 60)
+                                            )
+                                            .labelsHidden()
+                                            .disabled(focusedStreamerField == .fps)
+                                        }
+                                        .disabled(streamerState == nil)
+                                        .onChange(of: streamerDesiredFps) { _, _ in
+                                            guard isProgrammaticStreamerDraftUpdate == false else { return }
+                                            streamerDesiredFpsText = String(streamerDesiredFps)
+                                            scheduleStreamerApply()
+                                        }
+
+                                        HStack {
+                                            Text("Quality")
+                                            Spacer()
+                                            TextField("", text: $streamerQualityText)
+                                                .frame(width: 70)
+                                                .textFieldStyle(.roundedBorder)
+                                                .multilineTextAlignment(.trailing)
+                                                .focused($focusedStreamerField, equals: .quality)
+                                                .onSubmit {
+                                                    focusedStreamerField = nil
+                                                }
+                                            Stepper("", value: $streamerQuality, in: 0...100)
+                                                .labelsHidden()
+                                                .disabled(focusedStreamerField == .quality)
+                                        }
+                                        .disabled(streamerState == nil || streamerFeatures?.quality == false)
+                                        .onChange(of: streamerQuality) { _, _ in
+                                            guard isProgrammaticStreamerDraftUpdate == false else { return }
+                                            streamerQualityText = String(streamerQuality)
+                                            scheduleStreamerApply()
+                                        }
 
                                     HStack {
-                                        Text("FPS")
+                                        Text("Bitrate")
                                         Spacer()
-                                        TextField("", text: $streamerDesiredFpsText)
-                                            .frame(width: 70)
+                                        TextField("", text: $streamerH264BitrateText)
+                                            .frame(width: 90)
                                             .textFieldStyle(.roundedBorder)
                                             .multilineTextAlignment(.trailing)
-                                            .focused($focusedStreamerField, equals: .fps)
+                                            .focused($focusedStreamerField, equals: .bitrate)
                                             .onSubmit {
                                                 focusedStreamerField = nil
                                             }
                                         Stepper(
                                             "",
-                                            value: $streamerDesiredFps,
-                                            in: (streamerLimits?.desiredFps.min ?? 1)...(streamerLimits?.desiredFps.max ?? 60)
+                                            value: $streamerH264Bitrate,
+                                            in: (streamerLimits?.h264Bitrate.min ?? 100)...(streamerLimits?.h264Bitrate.max ?? 20000)
                                         )
                                         .labelsHidden()
-                                        .disabled(focusedStreamerField == .fps)
+                                        .disabled(focusedStreamerField == .bitrate)
                                     }
-                                    .disabled(streamerState == nil)
-                                    .onChange(of: streamerDesiredFps) { _, _ in
+                                    .disabled(streamerState == nil || streamerFeatures?.h264 == false)
+                                    .onChange(of: streamerH264Bitrate) { _, _ in
                                         guard isProgrammaticStreamerDraftUpdate == false else { return }
-                                        streamerDesiredFpsText = String(streamerDesiredFps)
+                                        streamerH264BitrateText = String(streamerH264Bitrate)
                                         scheduleStreamerApply()
                                     }
 
                                     HStack {
-                                        Text("Quality")
+                                        Text("GOP")
                                         Spacer()
-                                        TextField("", text: $streamerQualityText)
+                                        TextField("", text: $streamerH264GopText)
                                             .frame(width: 70)
                                             .textFieldStyle(.roundedBorder)
                                             .multilineTextAlignment(.trailing)
-                                            .focused($focusedStreamerField, equals: .quality)
+                                            .focused($focusedStreamerField, equals: .gop)
                                             .onSubmit {
                                                 focusedStreamerField = nil
                                             }
-                                        Stepper("", value: $streamerQuality, in: 0...100)
-                                            .labelsHidden()
-                                            .disabled(focusedStreamerField == .quality)
+                                        Stepper(
+                                            "",
+                                            value: $streamerH264Gop,
+                                            in: (streamerLimits?.h264Gop.min ?? 1)...(streamerLimits?.h264Gop.max ?? 300)
+                                        )
+                                        .labelsHidden()
+                                        .disabled(focusedStreamerField == .gop)
                                     }
-                                    .disabled(streamerState == nil || streamerFeatures?.quality == false)
-                                    .onChange(of: streamerQuality) { _, _ in
+                                    .disabled(streamerState == nil || streamerFeatures?.h264 == false)
+                                    .onChange(of: streamerH264Gop) { _, _ in
                                         guard isProgrammaticStreamerDraftUpdate == false else { return }
-                                        streamerQualityText = String(streamerQuality)
+                                        streamerH264GopText = String(streamerH264Gop)
                                         scheduleStreamerApply()
                                     }
 
-                                HStack {
-                                    Text("Bitrate")
-                                    Spacer()
-                                    TextField("", text: $streamerH264BitrateText)
-                                        .frame(width: 90)
-                                        .textFieldStyle(.roundedBorder)
-                                        .multilineTextAlignment(.trailing)
-                                        .focused($focusedStreamerField, equals: .bitrate)
-                                        .onSubmit {
-                                            focusedStreamerField = nil
+                                        Toggle("Zero delay", isOn: $streamerZeroDelay)
+                                            .disabled(streamerState == nil || streamerFeatures?.zeroDelay == false)
+                                            .onChange(of: streamerZeroDelay) { _, _ in
+                                                guard isProgrammaticStreamerDraftUpdate == false else { return }
+                                                scheduleStreamerApply()
+                                            }
+
+                                    Picker("Resolution", selection: streamerResolutionSelection) {
+                                        Text("Auto").tag("")
+                                        Text("1920x1080").tag("1920x1080")
+                                        Text("1600x900").tag("1600x900")
+                                        Text("1280x720").tag("1280x720")
+                                        Text("1024x768").tag("1024x768")
+                                        Text("Custom").tag("custom")
+                                    }
+                                    .disabled(streamerState == nil || streamerFeatures?.resolution == false)
+
+                                    if streamerResolutionSelection.wrappedValue == "custom" {
+                                        TextField("Custom resolution (e.g. 1920x1080)", text: $streamerResolution)
+                                            .textFieldStyle(.roundedBorder)
+                                            .disabled(streamerState == nil || streamerFeatures?.resolution == false)
+                                            .onChange(of: streamerResolution) { _, _ in
+                                                guard isProgrammaticStreamerDraftUpdate == false else { return }
+                                                guard focusedStreamerField == nil else { return }
+                                                scheduleStreamerApply()
+                                            }
+                                            .focused($focusedStreamerField, equals: .resolution)
+                                            .onSubmit {
+                                                focusedStreamerField = nil
+                                            }
+                                    }
+
+                                        HStack {
+                                            Button("Apply Streamer Params") {
+                                                applyCustomStreamerParamsNow()
+                                            }
+                                            .disabled(streamerState == nil || isApplyingStreamer)
+
+                                            Button("Refresh Streamer Params") {
+                                                Task { await refreshStreamerState() }
+                                            }
+                                            .disabled(kvmDeviceManager.glkvmClient == nil || isApplyingStreamer)
+
+                                            Spacer()
                                         }
-                                    Stepper(
-                                        "",
-                                        value: $streamerH264Bitrate,
-                                        in: (streamerLimits?.h264Bitrate.min ?? 100)...(streamerLimits?.h264Bitrate.max ?? 20000)
-                                    )
-                                    .labelsHidden()
-                                    .disabled(focusedStreamerField == .bitrate)
+                                    }
+                                    .onChange(of: focusedStreamerField) { old, new in
+                                        if old != nil, new == nil {
+                                            commitStreamerEditsAndApplyIfNeeded()
+                                        }
+                                    }
                                 }
-                                .disabled(streamerState == nil || streamerFeatures?.h264 == false)
-                                .onChange(of: streamerH264Bitrate) { _, _ in
-                                    guard isProgrammaticStreamerDraftUpdate == false else { return }
-                                    streamerH264BitrateText = String(streamerH264Bitrate)
-                                    scheduleStreamerApply()
-                                }
+                            }
+                            .padding(.top, 6)
+                        }
+
+                    case .input:
+                        panelHeading("Mouse and keyboard")
+                        DisclosureGroup("Remote controls", isExpanded: $isRemoteExpanded) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Toggle("Mouse Control", isOn: bindingBool(
+                                    get: { $0.mouseControl },
+                                    set: { $0.mouseControl = $1 },
+                                    defaultValue: true
+                                ))
+
+                                Toggle("Keyboard Control", isOn: bindingBool(
+                                    get: { $0.keyboardControl },
+                                    set: { $0.keyboardControl = $1 },
+                                    defaultValue: true
+                                ))
 
                                 HStack {
-                                    Text("GOP")
+                                    Text("Mouse Polling")
                                     Spacer()
-                                    TextField("", text: $streamerH264GopText)
+                                    let polling = bindingInt(
+                                        get: { $0.mousePolling },
+                                        set: { $0.mousePolling = $1 },
+                                        defaultValue: 10
+                                    )
+                                    TextField("", value: polling, formatter: Self.integerFormatter)
                                         .frame(width: 70)
                                         .textFieldStyle(.roundedBorder)
                                         .multilineTextAlignment(.trailing)
-                                        .focused($focusedStreamerField, equals: .gop)
-                                        .onSubmit {
-                                            focusedStreamerField = nil
-                                        }
-                                    Stepper(
-                                        "",
-                                        value: $streamerH264Gop,
-                                        in: (streamerLimits?.h264Gop.min ?? 1)...(streamerLimits?.h264Gop.max ?? 300)
+                                    Stepper("", value: polling, in: 1...60)
+                                        .labelsHidden()
+                                }
+
+                                HStack {
+                                    Text("Sensitivity")
+                                    Spacer()
+                                    let sensitivity = bindingInt(
+                                        get: { $0.relativeSense },
+                                        set: { $0.relativeSense = $1 },
+                                        defaultValue: 10
                                     )
-                                    .labelsHidden()
-                                    .disabled(focusedStreamerField == .gop)
-                                }
-                                .disabled(streamerState == nil || streamerFeatures?.h264 == false)
-                                .onChange(of: streamerH264Gop) { _, _ in
-                                    guard isProgrammaticStreamerDraftUpdate == false else { return }
-                                    streamerH264GopText = String(streamerH264Gop)
-                                    scheduleStreamerApply()
-                                }
-
-                                    Toggle("Zero delay", isOn: $streamerZeroDelay)
-                                        .disabled(streamerState == nil || streamerFeatures?.zeroDelay == false)
-                                        .onChange(of: streamerZeroDelay) { _, _ in
-                                            guard isProgrammaticStreamerDraftUpdate == false else { return }
-                                            scheduleStreamerApply()
-                                        }
-
-                                Picker("Resolution", selection: streamerResolutionSelection) {
-                                    Text("Auto").tag("")
-                                    Text("1920x1080").tag("1920x1080")
-                                    Text("1600x900").tag("1600x900")
-                                    Text("1280x720").tag("1280x720")
-                                    Text("1024x768").tag("1024x768")
-                                    Text("Custom").tag("custom")
-                                }
-                                .disabled(streamerState == nil || streamerFeatures?.resolution == false)
-
-                                if streamerResolutionSelection.wrappedValue == "custom" {
-                                    TextField("Custom resolution (e.g. 1920x1080)", text: $streamerResolution)
+                                    TextField("", value: sensitivity, formatter: Self.integerFormatter)
+                                        .frame(width: 70)
                                         .textFieldStyle(.roundedBorder)
-                                        .disabled(streamerState == nil || streamerFeatures?.resolution == false)
-                                        .onChange(of: streamerResolution) { _, _ in
-                                            guard isProgrammaticStreamerDraftUpdate == false else { return }
-                                            guard focusedStreamerField == nil else { return }
-                                            scheduleStreamerApply()
-                                        }
-                                        .focused($focusedStreamerField, equals: .resolution)
-                                        .onSubmit {
-                                            focusedStreamerField = nil
-                                        }
+                                        .multilineTextAlignment(.trailing)
+                                    Stepper("", value: sensitivity, in: 1...60)
+                                        .labelsHidden()
                                 }
 
-                                    HStack {
-                                        Button("Apply Streamer Params") {
-                                            applyCustomStreamerParamsNow()
-                                        }
-                                        .disabled(streamerState == nil || isApplyingStreamer)
+                                HStack {
+                                    Text("Scroll rate")
+                                    Spacer()
+                                    let scrollRate = bindingInt(
+                                        get: { $0.scrollRate },
+                                        set: { $0.scrollRate = $1 },
+                                        defaultValue: 5
+                                    )
+                                    TextField("", value: scrollRate, formatter: Self.integerFormatter)
+                                        .frame(width: 70)
+                                        .textFieldStyle(.roundedBorder)
+                                        .multilineTextAlignment(.trailing)
+                                    Stepper("", value: scrollRate, in: 1...30)
+                                        .labelsHidden()
+                                }
 
-                                        Button("Refresh Streamer Params") {
-                                            Task { await refreshStreamerState() }
-                                        }
-                                        .disabled(kvmDeviceManager.glkvmClient == nil || isApplyingStreamer)
-
-                                        Spacer()
+                                Picker("Scroll direction", selection: bindingString(
+                                    get: { $0.reverseScrolling },
+                                    set: { $0.reverseScrolling = $1 },
+                                    defaultValue: "STANDARD"
+                                )) {
+                                    ForEach(reverseScrollingOptions, id: \.0) { value, label in
+                                        Text(label).tag(value)
                                     }
                                 }
-                                .onChange(of: focusedStreamerField) { old, new in
-                                    if old != nil, new == nil {
-                                        commitStreamerEditsAndApplyIfNeeded()
-                                    }
+
+                                Toggle("Reverse scroll (local)", isOn: Binding(
+                                    get: { inputManager.reverseScrollDirection },
+                                    set: { inputManager.reverseScrollDirection = $0 }
+                                ))
+
+                                HStack {
+                                    Text("Local scroll speed")
+                                    Spacer()
+                                    Slider(
+                                        value: Binding(
+                                            get: { inputManager.localScrollScale },
+                                            set: { inputManager.localScrollScale = $0 }
+                                        ),
+                                        in: 0.05...1.0,
+                                        step: 0.05
+                                    )
+                                    .frame(width: 150)
+                                    Text("\(inputManager.localScrollScale, specifier: "%.2f")x")
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                        .frame(width: 44, alignment: .trailing)
                                 }
-                            }
-                        }
-                        .padding(.top, 6)
-                    }
 
-                    DisclosureGroup("Remote device settings", isExpanded: $isRemoteExpanded) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Toggle("Mouse Control", isOn: bindingBool(
-                                get: { $0.mouseControl },
-                                set: { $0.mouseControl = $1 },
-                                defaultValue: true
-                            ))
+                                Toggle("Mouse Jiggle", isOn: bindingBool(
+                                    get: { $0.mouseJiggle },
+                                    set: { $0.mouseJiggle = $1 },
+                                    defaultValue: false
+                                ))
 
-                            Toggle("Keyboard Control", isOn: bindingBool(
-                                get: { $0.keyboardControl },
-                                set: { $0.keyboardControl = $1 },
-                                defaultValue: true
-                            ))
-
-                            HStack {
-                                Text("Mouse Polling")
-                                Spacer()
-                                let polling = bindingInt(
-                                    get: { $0.mousePolling },
-                                    set: { $0.mousePolling = $1 },
-                                    defaultValue: 10
-                                )
-                                TextField("", value: polling, formatter: Self.integerFormatter)
-                                    .frame(width: 70)
-                                    .textFieldStyle(.roundedBorder)
-                                    .multilineTextAlignment(.trailing)
-                                Stepper("", value: polling, in: 1...60)
-                                    .labelsHidden()
-                            }
-
-                            HStack {
-                                Text("Sensitivity")
-                                Spacer()
-                                let sensitivity = bindingInt(
-                                    get: { $0.relativeSense },
-                                    set: { $0.relativeSense = $1 },
-                                    defaultValue: 10
-                                )
-                                TextField("", value: sensitivity, formatter: Self.integerFormatter)
-                                    .frame(width: 70)
-                                    .textFieldStyle(.roundedBorder)
-                                    .multilineTextAlignment(.trailing)
-                                Stepper("", value: sensitivity, in: 1...60)
-                                    .labelsHidden()
-                            }
-
-                            HStack {
-                                Text("Scroll rate")
-                                Spacer()
-                                let scrollRate = bindingInt(
-                                    get: { $0.scrollRate },
-                                    set: { $0.scrollRate = $1 },
-                                    defaultValue: 5
-                                )
-                                TextField("", value: scrollRate, formatter: Self.integerFormatter)
-                                    .frame(width: 70)
-                                    .textFieldStyle(.roundedBorder)
-                                    .multilineTextAlignment(.trailing)
-                                Stepper("", value: scrollRate, in: 1...30)
-                                    .labelsHidden()
-                            }
-
-                            Picker("Scroll direction", selection: bindingString(
-                                get: { $0.reverseScrolling },
-                                set: { $0.reverseScrolling = $1 },
-                                defaultValue: "STANDARD"
-                            )) {
-                                ForEach(reverseScrollingOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
+                                Picker("Mouse mode", selection: bindingBool(
+                                    get: { $0.isAbsoluteMouse },
+                                    set: { $0.isAbsoluteMouse = $1 },
+                                    defaultValue: true
+                                )) {
+                                    Text("Relative").tag(false)
+                                    Text("Absolute").tag(true)
                                 }
-                            }
 
-                            Toggle("Reverse scroll (local)", isOn: Binding(
-                                get: { inputManager.reverseScrollDirection },
-                                set: { inputManager.reverseScrollDirection = $0 }
-                            ))
-
-                            HStack {
-                                Text("Local scroll speed")
-                                Spacer()
-                                Slider(
-                                    value: Binding(
-                                        get: { inputManager.localScrollScale },
-                                        set: { inputManager.localScrollScale = $0 }
+                                Stepper(
+                                    "Fingerbot strength: \(bindingIntValue(get: { $0.fingerbotStrength }, defaultValue: 0))",
+                                    value: bindingInt(
+                                        get: { $0.fingerbotStrength },
+                                        set: { $0.fingerbotStrength = $1 },
+                                        defaultValue: 0
                                     ),
-                                    in: 0.05...1.0,
-                                    step: 0.05
+                                    in: 0...100
                                 )
-                                .frame(width: 150)
-                                Text("\(inputManager.localScrollScale, specifier: "%.2f")x")
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                                    .frame(width: 44, alignment: .trailing)
                             }
-
-                            Toggle("Mouse Jiggle", isOn: bindingBool(
-                                get: { $0.mouseJiggle },
-                                set: { $0.mouseJiggle = $1 },
-                                defaultValue: false
-                            ))
-
-                            Picker("Mouse mode", selection: bindingBool(
-                                get: { $0.isAbsoluteMouse },
-                                set: { $0.isAbsoluteMouse = $1 },
-                                defaultValue: true
-                            )) {
-                                Text("Relative").tag(false)
-                                Text("Absolute").tag(true)
-                            }
-
-                            Stepper(
-                                "Fingerbot strength: \(bindingIntValue(get: { $0.fingerbotStrength }, defaultValue: 0))",
-                                value: bindingInt(
-                                    get: { $0.fingerbotStrength },
-                                    set: { $0.fingerbotStrength = $1 },
-                                    defaultValue: 0
-                                ),
-                                in: 0...100
-                            )
+                            .padding(.top, 6)
                         }
-                        .padding(.top, 6)
-                    }
 
-                    DisclosureGroup("Keyboard settings", isExpanded: $isKeyboardExpanded) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Picker("Paste speed", selection: $typingSpeedRawValue) {
-                                ForEach(HIDTypingSpeed.allCases, id: \.rawValue) { speed in
-                                    Text(speed.title).tag(speed.rawValue)
+                        DisclosureGroup("Keyboard settings", isExpanded: $isKeyboardExpanded) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Picker("Paste speed", selection: $typingSpeedRawValue) {
+                                    ForEach(HIDTypingSpeed.allCases, id: \.rawValue) { speed in
+                                        Text(speed.title).tag(speed.rawValue)
+                                    }
                                 }
-                            }
-                            Text("If characters are missed, choose Slow. Changes apply to the next paste.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                Text("If characters are missed, choose Slow. Changes apply to the next paste.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
 
-                            Toggle("Bad Link Mode", isOn: bindingBool(
-                                get: { $0.badLinkMode },
-                                set: { $0.badLinkMode = $1 },
-                                defaultValue: false
-                            ))
+                                Toggle("Bad Link Mode", isOn: bindingBool(
+                                    get: { $0.badLinkMode },
+                                    set: { $0.badLinkMode = $1 },
+                                    defaultValue: false
+                                ))
 
-                            Toggle("Swap Command and Ctrl for MacOS", isOn: bindingBool(
-                                get: { $0.swapCmdCtrl },
-                                set: { $0.swapCmdCtrl = $1 },
-                                defaultValue: false
-                            ))
+                                Toggle("Swap Command and Ctrl for MacOS", isOn: bindingBool(
+                                    get: { $0.swapCmdCtrl },
+                                    set: { $0.swapCmdCtrl = $1 },
+                                    defaultValue: false
+                                ))
 
-                            Picker("Keymap", selection: bindingString(
-                                get: { $0.keymap },
-                                set: { $0.keymap = $1 },
-                                defaultValue: "en-us"
-                            )) {
-                                ForEach(availableKeymaps(), id: \.self) { keymap in
-                                    Text(keymap).tag(keymap)
+                                Picker("Keymap", selection: bindingString(
+                                    get: { $0.keymap },
+                                    set: { $0.keymap = $1 },
+                                    defaultValue: "en-us"
+                                )) {
+                                    ForEach(availableKeymaps(), id: \.self) { keymap in
+                                        Text(keymap).tag(keymap)
+                                    }
                                 }
-                            }
 
-                            if let shortcuts = config?.shortcuts, !shortcuts.isEmpty {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Shortcuts")
-                                        .font(.subheadline)
+                                if let shortcuts = config?.shortcuts, !shortcuts.isEmpty {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("Shortcuts")
+                                            .font(.subheadline)
 
-                                    ForEach(shortcuts, id: \.self) { shortcut in
-                                        HStack(alignment: .firstTextBaseline) {
-                                            Text(shortcut.label)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                            Text(shortcut.keys.joined(separator: "+"))
-                                                .foregroundColor(.secondary)
-                                                .font(.caption)
+                                        ForEach(shortcuts, id: \.self) { shortcut in
+                                            HStack(alignment: .firstTextBaseline) {
+                                                Text(shortcut.label)
+                                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                                Text(shortcut.keys.joined(separator: "+"))
+                                                    .foregroundColor(.secondary)
+                                                    .font(.caption)
+                                            }
                                         }
                                     }
                                 }
                             }
+                            .padding(.top, 6)
                         }
-                        .padding(.top, 6)
-                    }
 
-                    DisclosureGroup("Audio", isExpanded: $isAudioExpanded) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Toggle("Speaker stream", isOn: audioEnabledBinding)
-                            Toggle("Microphone stream", isOn: micEnabledBinding)
+                    case .audio:
+                        VStack(alignment: .leading, spacing: 14) {
+                            panelHeading("Playback")
                             Toggle("Mute speaker", isOn: audioOutputMutedBinding)
                                 .disabled(!webRTCManager.audioEnabled)
                             Toggle("Mute microphone", isOn: microphoneMutedBinding)
                                 .disabled(!webRTCManager.micEnabled)
-
-                            Picker("Microphone device", selection: $audioInputDeviceUID) {
-                                Text("System Default").tag("")
-                                if !audioInputDeviceUID.isEmpty,
-                                   audioInputDevices.contains(where: { $0.uid == audioInputDeviceUID }) == false {
-                                    Text("Unavailable").tag(audioInputDeviceUID)
-                                }
-                                ForEach(audioInputDevices, id: \.uid) { device in
-                                    Text(device.name).tag(device.uid)
-                                }
-                            }
-
+                            Divider()
                             Picker("Output device", selection: $audioOutputDeviceUID) {
                                 Text("System Default").tag("")
                                 if !audioOutputDeviceUID.isEmpty,
@@ -830,200 +845,237 @@ struct WebUISettingsPanel: View {
                                     Text(device.name).tag(device.uid)
                                 }
                             }
-
-                            Text("Stream and device changes require reconnect. Mute is instant.")
-                                .foregroundColor(.secondary)
-                                .font(.caption)
-
+                            Picker("Input device", selection: $audioInputDeviceUID) {
+                                Text("System Default").tag("")
+                                if !audioInputDeviceUID.isEmpty,
+                                   audioInputDevices.contains(where: { $0.uid == audioInputDeviceUID }) == false {
+                                    Text("Unavailable").tag(audioInputDeviceUID)
+                                }
+                                ForEach(audioInputDevices, id: \.uid) { device in
+                                    Text(device.name).tag(device.uid)
+                                }
+                            }
+                            Text("Reconnect to apply device changes.")
+                                .foregroundStyle(PanelTone.muted)
+                                .font(.system(size: 12))
                             Button("Reconnect WebRTC") {
                                 Task { await reconnectWebRTC() }
                             }
-                            .disabled(kvmDeviceManager.connectedDevice == nil)
+                            .disabled(kvmDeviceManager.connectedDevice == nil || webRTCManager.isConnecting)
+                            Divider()
+                            panelHeading("Streams")
+                            Toggle("Speaker stream", isOn: audioEnabledBinding)
+                                .disabled(webRTCManager.isConnecting)
+                            Toggle("Microphone stream", isOn: micEnabledBinding)
+                                .disabled(webRTCManager.isConnecting)
+                            Text("Changing streams may interrupt video. Use Mute to keep the stream running.")
+                                .foregroundStyle(PanelTone.muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.top, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .onAppear { refreshAudioDevices() }
-                        .onChange(of: isAudioExpanded) { _, _ in refreshAudioDevices() }
-                    }
 
-                    DisclosureGroup("USB Device Manager", isExpanded: $isUSBExpanded) {
+                    case .more:
                         VStack(alignment: .leading, spacing: 10) {
-                            if usbFunctions != nil {
-                                Toggle("Keyboard", isOn: usbFunctionBinding(
-                                    name: "enable_keyboard",
-                                    get: { $0.enableKeyboard },
-                                    set: { $0.enableKeyboard = $1 }
-                                ))
-                                Toggle("Mouse", isOn: usbFunctionBinding(
-                                    name: "enable_mouse",
-                                    get: { $0.enableMouse },
-                                    set: { $0.enableMouse = $1 }
-                                ))
-                                Toggle("Microphone", isOn: usbFunctionBinding(
-                                    name: "enable_mic",
-                                    get: { $0.enableMicrophone },
-                                    set: { $0.enableMicrophone = $1 }
-                                ))
-                                Toggle("Camera (Beta)", isOn: usbFunctionBinding(
-                                    name: "enable_camera",
-                                    get: { $0.enableCamera },
-                                    set: { $0.enableCamera = $1 }
-                                ))
-                                Toggle("CD-ROM", isOn: usbFunctionBinding(
-                                    name: "start_cdrom",
-                                    get: { $0.startCDROM },
-                                    set: { $0.startCDROM = $1 }
-                                ))
-                                Toggle("Flash drive", isOn: usbFunctionBinding(
-                                    name: "start_flash",
-                                    get: { $0.startFlashDrive },
-                                    set: { $0.startFlashDrive = $1 }
-                                ))
-                            } else {
-                                Text("USB function state is unavailable on this model or firmware.")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            if isApplyingUSBFunction {
-                                ProgressView()
-                                    .controlSize(.small)
-                            }
-
-                            Text("The device enforces its USB endpoint limit; unsupported combinations are rejected without changing the saved state.")
+                            panelHeading("Overlook on this Mac")
+                            Toggle("Hide toolbar in full screen", isOn: $cleanFullscreen)
+                            Text("Use ⇧⌘K for controls. The macOS menu bar can still appear at the top edge.")
                                 .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(.top, 6)
-                    }
-
-                    DisclosureGroup("System", isExpanded: $isSystemExpanded) {
-                        VStack(alignment: .leading, spacing: 10) {
+                                .foregroundStyle(PanelTone.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button(isFullscreen ? "Exit Full Screen" : "Enter Full Screen", action: onToggleFullscreen)
+                            Divider()
+                            Toggle("Floating controls button", isOn: $floatingControls)
+                            Text("Drag the button to move it. Press ⇧⌘K to open or close controls.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             Toggle("Auto-resume last connection on launch", isOn: $autoResumeLastConnection)
-
                             Picker("App appearance", selection: $appAppearance) {
                                 ForEach(appAppearanceOptions, id: \.0) { value, label in
                                     Text(label).tag(value)
                                 }
                             }
-
-                            Picker("Color mode", selection: bindingString(
-                                get: { $0.themeMode },
-                                set: { $0.themeMode = $1 },
-                                defaultValue: "0"
-                            )) {
-                                ForEach(themeOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
-                                }
-                            }
-
-                            Picker("Language", selection: bindingString(
-                                get: { $0.language },
-                                set: { $0.language = $1 },
-                                defaultValue: "en"
-                            )) {
-                                ForEach(languageOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
-                                }
-                            }
-
-                            Divider()
-
-                            Text("GLKVM Web Interface")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-
-                            TextField("Browser tab name", text: bindingString(
-                                get: { $0.tabTitle ?? "GLKVM" },
-                                set: { $0.tabTitle = $1 },
-                                defaultValue: "GLKVM"
-                            ))
-
-                            Toggle("Show fullscreen toolbar", isOn: bindingBool(
-                                get: { $0.showFullscreenToolPanel ?? true },
-                                set: { $0.showFullscreenToolPanel = $1 },
-                                defaultValue: true
-                            ))
-
-                            Toggle("Show bottom status bar", isOn: bindingBool(
-                                get: { $0.showFooterStatusPanel ?? true },
-                                set: { $0.showFooterStatusPanel = $1 },
-                                defaultValue: true
-                            ))
-
-                            Picker("Timezone", selection: timezoneBinding) {
-                                ForEach(timezoneOptions, id: \.0) { value, label in
-                                    Text(label).tag(value)
-                                }
-                            }
-                            .disabled(systemTime == nil || isApplyingSystemTime)
                         }
-                        .padding(.top, 6)
-                    }
+                        Divider()
+                        DisclosureGroup("USB Device Manager", isExpanded: $isUSBExpanded) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                if usbFunctions != nil {
+                                    Toggle("Keyboard", isOn: usbFunctionBinding(
+                                        name: "enable_keyboard",
+                                        get: { $0.enableKeyboard },
+                                        set: { $0.enableKeyboard = $1 }
+                                    ))
+                                    Toggle("Mouse", isOn: usbFunctionBinding(
+                                        name: "enable_mouse",
+                                        get: { $0.enableMouse },
+                                        set: { $0.enableMouse = $1 }
+                                    ))
+                                    Toggle("Microphone", isOn: usbFunctionBinding(
+                                        name: "enable_mic",
+                                        get: { $0.enableMicrophone },
+                                        set: { $0.enableMicrophone = $1 }
+                                    ))
+                                    Toggle("Camera (Beta)", isOn: usbFunctionBinding(
+                                        name: "enable_camera",
+                                        get: { $0.enableCamera },
+                                        set: { $0.enableCamera = $1 }
+                                    ))
+                                    Toggle("CD-ROM", isOn: usbFunctionBinding(
+                                        name: "start_cdrom",
+                                        get: { $0.startCDROM },
+                                        set: { $0.startCDROM = $1 }
+                                    ))
+                                    Toggle("Flash drive", isOn: usbFunctionBinding(
+                                        name: "start_flash",
+                                        get: { $0.startFlashDrive },
+                                        set: { $0.startFlashDrive = $1 }
+                                    ))
+                                } else {
+                                    Text("USB function state is unavailable on this model or firmware.")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
 
-                    DisclosureGroup("Network", isExpanded: $isNetworkExpanded) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            if isLoadingNetwork {
-                                ProgressView()
-                                    .controlSize(.small)
+                                if isApplyingUSBFunction {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                }
+
+                                Text("The device enforces its USB endpoint limit; unsupported combinations are rejected without changing the saved state.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
                             }
-
-                            LabeledContent("Hostname", value: hostname.isEmpty ? "Unknown" : hostname)
-                            LabeledContent("Ethernet", value: ethernetSummary)
-                            LabeledContent("Wi-Fi", value: wifiSummary)
-
-                            Button("Refresh Network") {
-                                Task { await loadNetworkDetails() }
-                            }
-                            .disabled(kvmDeviceManager.glkvmClient == nil || isLoadingNetwork)
+                            .padding(.top, 6)
                         }
-                        .padding(.top, 6)
-                    }
 
-                    DisclosureGroup("Advanced", isExpanded: $isAdvancedExpanded) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Toggle("HID over WebRTC data channel", isOn: bindingBool(
-                                get: { $0.hidOverDataChannel ?? true },
-                                set: { $0.hidOverDataChannel = $1 },
-                                defaultValue: true
-                            ))
+                        DisclosureGroup("KVM system and web interface", isExpanded: $isSystemExpanded) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Picker("Color mode", selection: bindingString(
+                                    get: { $0.themeMode },
+                                    set: { $0.themeMode = $1 },
+                                    defaultValue: "0"
+                                )) {
+                                    ForEach(themeOptions, id: \.0) { value, label in
+                                        Text(label).tag(value)
+                                    }
+                                }
 
-                            Toggle("WebRTC stats debug", isOn: bindingBool(
-                                get: { $0.webRTCStatsDebug ?? false },
-                                set: { $0.webRTCStatsDebug = $1 },
-                                defaultValue: false
-                            ))
+                                Picker("Language", selection: bindingString(
+                                    get: { $0.language },
+                                    set: { $0.language = $1 },
+                                    defaultValue: "en"
+                                )) {
+                                    ForEach(languageOptions, id: \.0) { value, label in
+                                        Text(label).tag(value)
+                                    }
+                                }
 
-                            Toggle("Join GLKVM beta program", isOn: bindingBool(
-                                get: { $0.joinBetaProgram ?? false },
-                                set: { $0.joinBetaProgram = $1 },
-                                defaultValue: false
-                            ))
+                                Divider()
 
-                            Button("Reset Stream + HID") {
-                                Task { await resetKVM() }
+                                Text("GLKVM Web Interface")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+
+                                TextField("Browser tab name", text: bindingString(
+                                    get: { $0.tabTitle ?? "GLKVM" },
+                                    set: { $0.tabTitle = $1 },
+                                    defaultValue: "GLKVM"
+                                ))
+
+                                Toggle("Show toolbar in KVM web interface", isOn: bindingBool(
+                                    get: { $0.showFullscreenToolPanel ?? true },
+                                    set: { $0.showFullscreenToolPanel = $1 },
+                                    defaultValue: true
+                                ))
+
+                                Toggle("Show bottom status bar", isOn: bindingBool(
+                                    get: { $0.showFooterStatusPanel ?? true },
+                                    set: { $0.showFooterStatusPanel = $1 },
+                                    defaultValue: true
+                                ))
+
+                                Picker("Timezone", selection: timezoneBinding) {
+                                    ForEach(timezoneOptions, id: \.0) { value, label in
+                                        Text(label).tag(value)
+                                    }
+                                }
+                                .disabled(systemTime == nil || isApplyingSystemTime)
                             }
-                            .disabled(kvmDeviceManager.glkvmClient == nil)
-
-                            Button("Reboot KVM…") {
-                                showingRebootConfirmation = true
-                            }
-                            .disabled(kvmDeviceManager.glkvmClient == nil || isRebootingKVM)
+                            .padding(.top, 6)
                         }
-                        .padding(.top, 6)
-                    }
 
-                    DisclosureGroup("Agent API", isExpanded: $isAgentExpanded) {
-                        AgentAPISettingsSection()
-                    }
+                        DisclosureGroup("Network", isExpanded: $isNetworkExpanded) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                if isLoadingNetwork {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                }
 
-                    DisclosureGroup("About", isExpanded: $isAboutExpanded) {
-                        AppVersionSection()
+                                LabeledContent("Hostname", value: hostname.isEmpty ? "Unknown" : hostname)
+                                LabeledContent("Ethernet", value: ethernetSummary)
+                                LabeledContent("Wi-Fi", value: wifiSummary)
+
+                                Button("Refresh Network") {
+                                    Task { await loadNetworkDetails() }
+                                }
+                                .disabled(kvmDeviceManager.glkvmClient == nil || isLoadingNetwork)
+                            }
+                            .padding(.top, 6)
+                        }
+
+                        DisclosureGroup("Advanced", isExpanded: $isAdvancedExpanded) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Toggle("HID over WebRTC data channel", isOn: bindingBool(
+                                    get: { $0.hidOverDataChannel ?? true },
+                                    set: { $0.hidOverDataChannel = $1 },
+                                    defaultValue: true
+                                ))
+
+                                Toggle("WebRTC stats debug", isOn: bindingBool(
+                                    get: { $0.webRTCStatsDebug ?? false },
+                                    set: { $0.webRTCStatsDebug = $1 },
+                                    defaultValue: false
+                                ))
+
+                                Toggle("Join GLKVM beta program", isOn: bindingBool(
+                                    get: { $0.joinBetaProgram ?? false },
+                                    set: { $0.joinBetaProgram = $1 },
+                                    defaultValue: false
+                                ))
+
+                                Button("Reset Stream + HID") {
+                                    Task { await resetKVM() }
+                                }
+                                .disabled(kvmDeviceManager.glkvmClient == nil)
+
+                                Button("Reboot KVM…") {
+                                    showingRebootConfirmation = true
+                                }
+                                .disabled(kvmDeviceManager.glkvmClient == nil || isRebootingKVM)
+                            }
+                            .padding(.top, 6)
+                        }
+
+                        DisclosureGroup("Agent API", isExpanded: $isAgentExpanded) {
+                            AgentAPISettingsSection()
+                        }
+
+                        DisclosureGroup("About", isExpanded: $isAboutExpanded) {
+                            AppVersionSection()
+                        }
                     }
                 }
-                .padding()
+                .toggleStyle(PanelSwitchStyle())
+                .tint(.blue)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
             }
-
-            Divider()
+            .id(tab)
+            .overlay(alignment: .topTrailing) {
+                if isApplying || isApplyingEdid || isApplyingStreamer {
+                    ProgressView().controlSize(.mini).padding(10).allowsHitTesting(false)
+                }
+            }
 
             if let errorMessage {
                 VStack(alignment: .leading, spacing: 8) {
@@ -1045,6 +1097,9 @@ struct WebUISettingsPanel: View {
                         }
                         .buttonStyle(.borderless)
 
+                        if errorMessage.hasPrefix("Failed to load settings"), kvmDeviceManager.connectedDevice != nil {
+                            Button("Reconnect", action: onReconnect)
+                        }
                         Button("Dismiss") {
                             self.errorMessage = nil
                         }
@@ -1058,7 +1113,6 @@ struct WebUISettingsPanel: View {
                 .padding(.vertical, 10)
             }
         }
-        .background(panelBackground)
         .sheet(isPresented: $showingErrorHistory) {
             ErrorHistorySheet(entries: errorHistory)
         }
@@ -1076,11 +1130,37 @@ struct WebUISettingsPanel: View {
         }
         .task(id: SettingsLoadIdentity(
             isPresented: isPresented,
-            client: kvmDeviceManager.glkvmClient.map(ObjectIdentifier.init)
+            client: kvmDeviceManager.glkvmClient.map(ObjectIdentifier.init),
+            wantsSettings: tab != .session
         )) {
-            guard isPresented else { return }
+            guard isPresented else {
+                loadedClient = nil
+                isLoading = false
+                return
+            }
+            guard tab != .session else { isLoading = false; return }
+            if let client = kvmDeviceManager.glkvmClient, loadedClient == ObjectIdentifier(client) { return }
             await load()
         }
+    }
+
+    // Loading a device snapshot must never trigger writes to the streamer.
+    private var qualitySelection: Binding<Int> {
+        Binding(get: { selectedVideoQualityPreset }, set: { value in
+            guard !isLoading, value != selectedVideoQualityPreset else { return }
+            selectedVideoQualityPreset = value
+            Task { await applyVideoQualityPreset(value) }
+        })
+    }
+
+    private var edidSelection: Binding<String> {
+        Binding(get: { selectedEdidOption }, set: { value in
+            guard !isLoading, value != selectedEdidOption else { return }
+            selectedEdidOption = value
+            guard value != "CUSTOMIZE", let option = edidOptions.first(where: { $0.id == value }),
+                  let edid = resolvedEdid(for: option) else { return }
+            Task { await applyEdid(edid) }
+        })
     }
 
     private func applyVideoQualityPreset(_ preset: Int) async {
@@ -1216,6 +1296,8 @@ struct WebUISettingsPanel: View {
     private func load() async {
         guard let client = kvmDeviceManager.glkvmClient else {
             await MainActor.run {
+                loadedClient = nil
+                isLoading = false
                 config = nil
                 keymaps = nil
                 streamerState = nil
@@ -1253,6 +1335,8 @@ struct WebUISettingsPanel: View {
             let edidValue = try await client.getEDID()
             guard !Task.isCancelled, kvmDeviceManager.glkvmClient === client else { return }
             await MainActor.run {
+                if errorMessage?.hasPrefix("Failed to load settings") == true { errorMessage = nil }
+                loadedClient = ObjectIdentifier(client)
                 self.config = config
                 webRTCManager.setPreferLowLatencyPlayout(config.videoProcessing == "low_latency_first")
                 self.keymaps = km
@@ -1279,6 +1363,7 @@ struct WebUISettingsPanel: View {
             }
         } catch {
             await MainActor.run {
+                guard !Task.isCancelled, kvmDeviceManager.glkvmClient === client else { return }
                 isLoading = false
                 recordError("Failed to load settings: \(error)")
             }
@@ -1294,14 +1379,6 @@ struct WebUISettingsPanel: View {
 
     @MainActor
     private func syncEdidSelectionFromCurrent() {
-        isProgrammaticEdidSelectionUpdate = true
-        defer {
-            Task { @MainActor in
-                await Task.yield()
-                isProgrammaticEdidSelectionUpdate = false
-            }
-        }
-
         let normalizedCurrent = normalizedEdid(currentEdid)
         if normalizedCurrent.isEmpty {
             selectedEdidOption = "CUSTOMIZE"
@@ -1374,6 +1451,7 @@ struct WebUISettingsPanel: View {
         applyStreamerTask?.cancel()
         applyStreamerTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
             await applyStreamerParams()
         }
     }

@@ -264,3 +264,18 @@ Before calling the branch usable:
 - API key regeneration invalidates old token.
 - Screenshot endpoint returns current KVM frame, not a stale frame.
 - OCR does not leave frame capture disabled for Agent API.
+
+## Session controls (1.1)
+
+- In a window and in native fullscreen, open and close controls with Shift-Command-K. Also test after restoring a fullscreen window on a second display. The remote image should keep its size. macOS can still reveal its title bar at the top edge.
+- With keyboard and mouse captured, use Shift-Command-K. Confirm that K does not reach the host, modifiers are released, and typing in a local field stays local. Escape closes the panel. Verify normal remote typing and clicks resume. Repeat with the stream paused and confirm inputs remain paused.
+- Select Video, Input, Audio, More and Session. Check that only one panel is visible. Test Remote → Show Statistics, then wait for audio metrics to update. The audio rows should stay in place while the stream is enabled.
+- Enable More → Floating controls button. Close the panel, drag the control, resize the window and click it. The click should not reach the remote desktop. Disable the button and verify the whole video surface is available again.
+- With a saved password, let the device session expire and open settings. Expect at most one login for concurrent reads. Check that an endpoint-specific 403 with a valid session does not prompt a login. With no saved password, use Reconnect and verify the password prompt. Never repeat a write or reboot automatically.
+- On both native and Janus connections, toggle speaker mute repeatedly while watching moving video. Verify that mute does not restart video. Test stream changes separately, with and without a microphone, and unplug/replug a selected audio device. Watch for repeated reconnects after the route settles.
+
+## Fullscreen controls and Video refresh (1.1.2)
+
+- Leave Hide toolbar in full screen off. Enter fullscreen via More or the native View menu. Open controls from the toolbar while it is visible. Check that the device name and close button remain below the toolbar. Compare the video bounds with the panel closed and open.
+- Enable Hide toolbar in full screen. Move to the top edge, switch apps and return. Check menu and Dock behavior in the other app. Open controls via Shift-Command-K and exit via More. Confirm ordinary toolbar access in the window. Repeat with saved fullscreen placement.
+- With a device connected, visit Video, Session and Video again. Ensure the top picker stays fixed, no progress row appears, and no streamer or EDID settings are written by loading. Close and reopen controls to fetch a fresh snapshot. Manually change a preset only on a test device.

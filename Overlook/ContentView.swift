@@ -2,6 +2,10 @@ import SwiftUI
 import Foundation
 import AppKit
 
+enum ControlTab: String, CaseIterable {
+    case session = "Session", video = "Video", input = "Input", audio = "Audio", more = "More"
+}
+
 struct ContentView: View {
     @EnvironmentObject var webRTCManager: WebRTCManager
     @EnvironmentObject var directH264Manager: DirectH264Manager
@@ -12,7 +16,13 @@ struct ContentView: View {
     
     @State private var selectedDevice: KVMDevice?
     @State private var isConnected = false
-    @State private var showingSettings = false
+    @State private var controlsOpen = false
+    @State private var controlTab: ControlTab = .session
+    @State private var showDetails = true
+    @State private var choosingDevice = false
+    @AppStorage("overlook.floatingControls") private var floatingControls = false
+    @State private var panelPaste = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showingManualConnect = false
     @State private var manualHostPort = ""
@@ -27,11 +37,9 @@ struct ContentView: View {
 
     @State private var suppressDeviceAutoConnect = false
 
-    @State private var showingConnections = false
     @State private var didAutoOpenConnections = false
     @State private var isConnectionBusy = false
     @State private var connectionErrorMessage: String?
-    @State private var showingQuickPaste = false
     @State private var isStreamPaused = false
     @State private var pausedStreamDevice: KVMDevice?
     @State private var hiddenStreamSnapshot: HiddenStreamSnapshot?
@@ -45,6 +53,7 @@ struct ContentView: View {
     @State private var windowRef: NSWindow?
 
     @State private var isFullscreen: Bool = false
+    @AppStorage("overlook.cleanFullscreen") private var cleanFullscreen = false
 
     @AppStorage("overlook.appAppearance") private var appAppearance: String = "system"
     @AppStorage("overlook.autoResumeLastConnection") private var autoResumeLastConnection: Bool = false
@@ -137,22 +146,9 @@ struct ContentView: View {
     
     var body: some View {
         ZStack(alignment: .trailing) {
-            if isFullscreen {
-                VideoSurfaceView(
-                    onReconnect: {
-                        reconnectCurrentSession()
-                    }
-                )
-                .ignoresSafeArea()
-                .allowsHitTesting(!showingSettings)
-            } else {
-                VideoSurfaceView(
-                    onReconnect: {
-                        reconnectCurrentSession()
-                    }
-                )
-                .allowsHitTesting(!showingSettings)
-            }
+            VideoSurfaceView(onReconnect: reconnectCurrentSession)
+                .ignoresSafeArea(edges: isFullscreen ? .all : [])
+                .allowsHitTesting(!controlsOpen)
 
             if isStreamPaused {
                 VStack(spacing: 10) {
@@ -176,81 +172,30 @@ struct ContentView: View {
                 .padding()
             }
 
-            if showingSettings || showingConnections {
-                Color.black.opacity(0.18)
-                    .ignoresSafeArea()
-                    .transition(.opacity)
-                    .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showingSettings = false
-                            showingConnections = false
-                        }
-                    }
-            }
-
-            WebUISettingsPanel(isPresented: $showingSettings)
-                .frame(width: 360)
-                .offset(x: showingSettings ? 0 : 360)
-                .animation(Animation.easeInOut(duration: 0.2), value: showingSettings)
-                .allowsHitTesting(showingSettings)
-
-            VStack(spacing: 0) {
-                ConnectionsPopoverView(
-                    selectedDevice: $selectedDevice,
-                    isConnected: isConnected,
-                    isScanning: kvmDeviceManager.isScanning,
-                    devices: kvmDeviceManager.availableDevices,
-                    connectedDeviceName: kvmDeviceManager.connectedDevice?.name,
-                    videoBackendName: activeVideoBackendKind.displayName,
-                    signalingModeName: activeVideoBackendKind == .webRTC ? webRTCManager.signalingMode.rawValue : nil,
-                    nativeHIDReady: webRTCManager.signalingMode == .native ? webRTCManager.isNativeHIDReady : nil,
-                    latency: activeVideoStatus.latency,
-                    videoSize: activeVideoStatus.videoSize,
-                    inboundVideoKbps: activeVideoStatus.inboundVideoKbps,
-                    inboundFps: activeVideoStatus.inboundFps,
-                    inboundVideoPlayoutDelayMs: activeVideoStatus.inboundVideoPlayoutDelayMs,
-                    inboundVideoJitterMs: activeVideoStatus.inboundVideoJitterMs,
-                    inboundVideoDecodeMs: activeVideoStatus.inboundVideoDecodeMs,
-                    inboundVideoPacketsLost: activeVideoStatus.inboundVideoPacketsLost,
-                    iceCurrentRoundTripTimeMs: activeVideoStatus.iceCurrentRoundTripTimeMs,
-                    inboundAudioKbps: webRTCManager.inboundAudioKbps,
-                    inboundAudioPlayoutDelayMs: webRTCManager.inboundAudioPlayoutDelayMs,
-                    inboundAudioJitterMs: webRTCManager.inboundAudioJitterMs,
-                    inboundAudioPacketsLost: webRTCManager.inboundAudioPacketsLost,
-                    audioIceCurrentRoundTripTimeMs: webRTCManager.audioIceCurrentRoundTripTimeMs,
-                    sessionVideoBytesReceived: activeVideoStatus.sessionVideoBytesReceived,
-                    sessionAudioBytesReceived: webRTCManager.sessionAudioBytesReceived,
-                    sessionAudioBytesSent: webRTCManager.sessionAudioBytesSent,
-                    isConnectionBusy: isConnectionBusy,
-                    connectionErrorMessage: connectionErrorMessage,
-                    onScan: {
-                        kvmDeviceManager.scanForDevices()
-                    },
-                    onManualConnect: {
-                        showingManualConnect = true
-                    },
-                    onToggleConnection: {
-                        toggleConnection()
-                    },
-                    onForgetSelectedDevice: {
-                        guard let device = selectedDevice else { return }
-                        guard device.id.hasPrefix("saved-") else { return }
-                        kvmDeviceManager.forgetDevice(device)
-                        selectedDevice = nil
-                    }
-                )
-                .frame(width: 360)
-                .background(.thickMaterial)
-                .padding(.top, 8)
-
-                Spacer(minLength: 0)
-            }
-            .frame(maxHeight: .infinity)
-            .offset(x: showingConnections ? 0 : 360)
-            .animation(.easeInOut(duration: 0.2), value: showingConnections)
-            .allowsHitTesting(showingConnections)
         }
-        .background(WindowAspectRatioSetter(videoSize: activeVideoStatus.videoSize))
+        .overlay(alignment: .trailing) {
+            ZStack(alignment: .trailing) {
+                if controlsOpen {
+                    Color.black.opacity(0.12)
+                        .ignoresSafeArea()
+                        .onTapGesture { controlsOpen = false }
+                }
+                if floatingControls && !controlsOpen {
+                    FloatingControlsButton { openControls(.session) }
+                }
+                controlPanel
+                    // Reserve space for the detached title bar only in the overlay.
+                    .padding(.top, isFullscreen ? 52 : 0)
+                    .offset(x: controlsOpen ? 0 : 420)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: controlsOpen)
+                    .allowsHitTesting(controlsOpen)
+                    .accessibilityHidden(!controlsOpen)
+                    .disabled(!controlsOpen)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .clipped()
+        }
+        .background(WindowAspectRatioSetter(sessionWindow: windowRef, videoSize: activeVideoStatus.videoSize))
         .background(WindowTitleSetter(title: windowTitle))
         .background(WindowReferenceSetter(window: $windowRef))
         .preferredColorScheme(preferredColorScheme)
@@ -267,16 +212,11 @@ struct ContentView: View {
                 connectToDevice(lastDevice)
             } else if !didAutoOpenConnections, !isConnected {
                 didAutoOpenConnections = true
-                showingConnections = true
+                openControls(.session)
             }
         }
-        .onChange(of: showingSettings) { _, _ in
-            updateInputCaptureForUIOverlays()
-        }
-        .onChange(of: showingConnections) { _, _ in
-            updateInputCaptureForUIOverlays()
-        }
-        .onChange(of: showingQuickPaste) { _, _ in
+        .onChange(of: controlsOpen) { _, open in
+            if !open { panelPaste = false }
             updateInputCaptureForUIOverlays()
         }
         .onChange(of: showingManualConnect) { _, _ in
@@ -296,14 +236,13 @@ struct ContentView: View {
             handleVideoBackendPreferenceChanged(oldValue: oldValue, newValue: newValue)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
-            guard let window = note.object as? NSWindow else { return }
+            guard let window = note.object as? NSWindow, windowRef == nil || windowRef === window else { return }
             windowRef = window
-            window.toolbar?.isVisible = true
             isFullscreen = true
             updateWindowStreamVisibility()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
-            guard let window = note.object as? NSWindow else { return }
+            guard let window = note.object as? NSWindow, windowRef == nil || windowRef === window else { return }
             windowRef = window
             window.toolbar?.isVisible = true
             isFullscreen = false
@@ -336,6 +275,8 @@ struct ContentView: View {
                 if let device {
                     suppressDeviceAutoConnect = true
                     selectedDevice = device
+                    webRTCManager.refreshSessionCredentials(for: device)
+                    if isStreamPaused { pausedStreamDevice = device }
                     isConnected = true
                     DispatchQueue.main.async {
                         suppressDeviceAutoConnect = false
@@ -353,16 +294,21 @@ struct ContentView: View {
             applyAppAppearance()
         }
         .onReceive(NotificationCenter.default.publisher(for: .overlookShowSettings)) { _ in
-            withAnimation(.easeInOut(duration: 0.2)) {
-                showingConnections = false
-                showingSettings = true
-            }
+            openControls(.video)
         }
         .onReceive(NotificationCenter.default.publisher(for: .overlookShowConnections)) { _ in
-            withAnimation(.easeInOut(duration: 0.2)) {
-                showingSettings = false
-                showingConnections = true
-            }
+            choosingDevice = true
+            openControls(.session)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .overlookShowStatistics)) { _ in
+            choosingDevice = false
+            showDetails = true
+            openControls(.session)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .overlookToggleControls)) { _ in
+            guard !showingManualConnect, !showingPasswordPrompt else { return }
+            if let keyWindow = NSApp.keyWindow, let windowRef, keyWindow !== windowRef { return }
+            if controlsOpen { controlsOpen = false } else { openControls(.session) }
         }
         .sheet(isPresented: $showingManualConnect) {
             ManualConnectSheet(
@@ -404,46 +350,183 @@ struct ContentView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .automatic) {
-                Button(action: { showingConnections.toggle() }) {
-                    Image(systemName: "personalhotspot")
+                Button {
+                    if controlsOpen { controlsOpen = false } else { openControls(.session) }
+                } label: {
+                    Label("Session Controls", systemImage: "sidebar.right")
                 }
-                .help("Connections")
-
-                Button(action: { setAudioOutputMuted(!webRTCManager.audioOutputMuted) }) {
-                    Image(systemName: webRTCManager.audioOutputMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .foregroundStyle(webRTCManager.audioOutputMuted ? Color.red : Color.primary)
-                }
-                .disabled(!webRTCManager.audioEnabled)
-                .help(webRTCManager.audioEnabled ? (webRTCManager.audioOutputMuted ? "Unmute Audio Output" : "Mute Audio Output") : "Enable Audio in Settings first")
-
-                Button(action: { setMicrophoneMuted(!webRTCManager.microphoneMuted) }) {
-                    Image(systemName: webRTCManager.microphoneMuted ? "mic.slash.fill" : "mic.fill")
-                        .foregroundStyle(webRTCManager.microphoneMuted ? Color.red : Color.primary)
-                }
-                .disabled(!webRTCManager.micEnabled)
-                .help(webRTCManager.micEnabled ? (webRTCManager.microphoneMuted ? "Unmute Microphone" : "Mute Microphone") : "Enable Microphone in Settings first")
-
-                Button(action: { isStreamPaused ? resumeStream() : pauseStream() }) {
-                    Image(systemName: isStreamPaused ? "play.fill" : "pause.fill")
-                }
-                .disabled(kvmDeviceManager.connectedDevice == nil || isConnectionBusy)
-                .help(isStreamPaused ? "Resume Stream" : "Pause Stream")
-
-                Button(action: { showingQuickPaste.toggle() }) {
-                    Image(systemName: "bolt.fill")
-                }
-                .help("Quick Paste")
-                .popover(isPresented: $showingQuickPaste, arrowEdge: .bottom) {
-                    QuickPasteView()
-                }
-
-                Button(action: { withAnimation(.easeInOut(duration: 0.2)) { showingSettings.toggle() } }) {
-                    Image(systemName: "gearshape")
-                }
-                .disabled(!isConnected)
-                .help("Settings")
+                .help("Session Controls (⇧⌘K)")
             }
         }
+        .toolbar(isFullscreen && cleanFullscreen ? .hidden : .automatic, for: .windowToolbar)
+    }
+
+    private func openControls(_ tab: ControlTab) {
+        controlTab = tab
+        controlsOpen = true
+    }
+
+    private var panelDeviceName: String {
+        guard let device = kvmDeviceManager.connectedDevice else { return "Overlook" }
+        return device.name == "Manual KVM @ \(device.connectionString)" ? device.connectionString : device.name
+    }
+
+    private var controlPanel: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(PanelTone.blue)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(panelDeviceName)
+                        .font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(isConnectionBusy ? "Connecting…" : isStreamPaused ? "Paused" : isConnected ? "Connected  ·  \(activeVideoStatus.latency) ms" : "Disconnected")
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(isConnectionBusy || isStreamPaused ? PanelTone.amber : isConnected ? PanelTone.green : PanelTone.muted)
+                }
+                Spacer(minLength: 4)
+                Text("⇧⌘K").font(.system(size: 12)).foregroundStyle(PanelTone.muted)
+                Button { controlsOpen = false } label: {
+                    Image(systemName: "xmark").frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close Controls")
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 16)
+
+            HStack(spacing: 2) {
+                ForEach(ControlTab.allCases, id: \.self) { tab in
+                    Button { controlTab = tab } label: {
+                        Text(tab.rawValue)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(tab == controlTab ? Color.primary : PanelTone.muted)
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                            .background(tab == controlTab ? PanelTone.selected : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(tab == controlTab ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(PanelTone.track, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 4)
+
+            if controlTab == .session {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if isConnected { quickActions }
+                        sessionControls
+                    }
+                    .padding(16)
+                }
+            }
+            WebUISettingsPanel(
+                isPresented: controlsOpen,
+                isFullscreen: isFullscreen,
+                onToggleFullscreen: {
+                    guard let window = windowRef else { return }
+                    DispatchQueue.main.async { window.toggleFullScreen(nil) }
+                },
+                tab: controlTab,
+                onReconnect: {
+                    openControls(.session)
+                    reconnectCurrentSession()
+                }
+            )
+            .frame(height: controlTab == .session ? 0 : nil)
+            .clipped()
+            .accessibilityHidden(controlTab == .session)
+        }
+        .font(.system(size: 13))
+        .frame(maxWidth: 384, maxHeight: .infinity, alignment: .top)
+        .background(PanelTone.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.10)))
+        .padding(12)
+    }
+
+    private var quickActions: some View {
+        HStack(spacing: 8) {
+            Button {
+                if webRTCManager.audioEnabled { setAudioOutputMuted(!webRTCManager.audioOutputMuted) }
+                else { controlTab = .audio }
+            } label: {
+                Label(!webRTCManager.audioEnabled ? "Audio…" : webRTCManager.audioOutputMuted ? "Unmute" : "Mute",
+                      systemImage: !webRTCManager.audioEnabled || webRTCManager.audioOutputMuted ? "speaker.slash" : "speaker.wave.2")
+            }
+            .tint(!webRTCManager.audioEnabled || webRTCManager.audioOutputMuted ? PanelTone.amber : PanelTone.blue)
+            Button {
+                if webRTCManager.micEnabled { setMicrophoneMuted(!webRTCManager.microphoneMuted) }
+                else { controlTab = .audio }
+            } label: {
+                Label(!webRTCManager.micEnabled ? "Mic…" : webRTCManager.microphoneMuted ? "Mic on" : "Mic off",
+                      systemImage: !webRTCManager.micEnabled || webRTCManager.microphoneMuted ? "mic.slash" : "mic")
+            }
+            .tint(!webRTCManager.micEnabled || webRTCManager.microphoneMuted ? PanelTone.amber : PanelTone.blue)
+            Button { isStreamPaused ? resumeStream() : pauseStream() } label: {
+                Label(isStreamPaused ? "Resume" : "Pause", systemImage: isStreamPaused ? "play" : "pause")
+            }
+            .disabled(isConnectionBusy)
+            Button { panelPaste.toggle() } label: {
+                Label("Paste", systemImage: "doc.on.clipboard")
+            }
+            .popover(isPresented: $panelPaste) { QuickPasteView() }
+        }
+        .labelStyle(ControlActionLabel())
+        .buttonStyle(PanelButtonStyle())
+        .tint(PanelTone.blue)
+    }
+
+    private var sessionControls: some View {
+        ConnectionsPopoverView(
+            selectedDevice: $selectedDevice,
+            showDetails: $showDetails,
+            choosingDevice: $choosingDevice,
+            audioActive: webRTCManager.audioEnabled || webRTCManager.micEnabled,
+            isConnected: isConnected,
+            isScanning: kvmDeviceManager.isScanning,
+            devices: kvmDeviceManager.availableDevices,
+            videoBackendName: activeVideoBackendKind.displayName,
+            signalingModeName: activeVideoBackendKind == .webRTC ? webRTCManager.signalingMode.rawValue : nil,
+            nativeHIDReady: webRTCManager.signalingMode == .native ? webRTCManager.isNativeHIDReady : nil,
+            videoSize: activeVideoStatus.videoSize,
+            inboundVideoKbps: activeVideoStatus.inboundVideoKbps,
+            inboundFps: activeVideoStatus.inboundFps,
+            inboundVideoPlayoutDelayMs: activeVideoStatus.inboundVideoPlayoutDelayMs,
+            inboundVideoJitterMs: activeVideoStatus.inboundVideoJitterMs,
+            inboundVideoDecodeMs: activeVideoStatus.inboundVideoDecodeMs,
+            inboundVideoPacketsLost: activeVideoStatus.inboundVideoPacketsLost,
+            iceCurrentRoundTripTimeMs: activeVideoStatus.iceCurrentRoundTripTimeMs,
+            inboundAudioKbps: webRTCManager.inboundAudioKbps,
+            inboundAudioPlayoutDelayMs: webRTCManager.inboundAudioPlayoutDelayMs,
+            inboundAudioJitterMs: webRTCManager.inboundAudioJitterMs,
+            inboundAudioPacketsLost: webRTCManager.inboundAudioPacketsLost,
+            audioIceCurrentRoundTripTimeMs: webRTCManager.audioIceCurrentRoundTripTimeMs,
+            sessionVideoBytesReceived: activeVideoStatus.sessionVideoBytesReceived,
+            sessionAudioBytesReceived: webRTCManager.sessionAudioBytesReceived,
+            sessionAudioBytesSent: webRTCManager.sessionAudioBytesSent,
+            isConnectionBusy: isConnectionBusy,
+            connectionErrorMessage: connectionErrorMessage,
+            onReconnect: reconnectCurrentSession,
+            onScan: {
+                kvmDeviceManager.scanForDevices()
+            },
+            onManualConnect: {
+                showingManualConnect = true
+            },
+            onToggleConnection: {
+                toggleConnection()
+            },
+            onForgetSelectedDevice: {
+                guard let device = selectedDevice else { return }
+                guard device.id.hasPrefix("saved-") else { return }
+                kvmDeviceManager.forgetDevice(device)
+                selectedDevice = nil
+            }
+        )
     }
 
     private func connectToDevice(_ device: KVMDevice, password: String? = nil) {
@@ -466,7 +549,8 @@ struct ContentView: View {
                 isConnected = true
                 isStreamPaused = false
                 pausedStreamDevice = nil
-                showingConnections = false
+                choosingDevice = false
+                if controlTab == .session { controlsOpen = false }
                 DispatchQueue.main.async {
                     suppressDeviceAutoConnect = false
                 }
@@ -528,12 +612,14 @@ struct ContentView: View {
     }
 
     private func reconnectCurrentSession() {
+        guard !isConnectionBusy else { return }
         guard let device = kvmDeviceManager.connectedDevice ?? deviceForConnection() else {
             connectionErrorMessage = "Select a device before reconnecting."
             return
         }
 
         let client = kvmDeviceManager.glkvmClient
+        isConnectionBusy = true
 
         Task { @MainActor in
             await restoreHiddenStreamQualityIfNeeded()
@@ -545,6 +631,7 @@ struct ContentView: View {
             isConnected = false
             try? await client?.setHidConnected(false)
             try? await Task.sleep(nanoseconds: 300_000_000)
+            isConnectionBusy = false
             connectToDevice(device)
         }
     }
@@ -643,7 +730,7 @@ struct ContentView: View {
                 inputManager.setGLKVMClient(nil)
                 inputManager.stopFullInputCapture()
                 isConnected = false
-                showingConnections = true
+                openControls(.session)
             }
         } else if let device = deviceForConnection() {
             connectToDevice(device)
@@ -878,7 +965,7 @@ struct ContentView: View {
 
     @MainActor
     private func updateInputCaptureForUIOverlays() {
-        let overlayOpen = showingSettings || showingConnections || showingQuickPaste
+        let overlayOpen = controlsOpen
             || showingManualConnect || showingPasswordPrompt
 
         if overlayOpen {
@@ -900,7 +987,7 @@ struct ContentView: View {
 
         guard isInputCapturePausedForUI else { return }
 
-        if isConnected {
+        if isConnected && !isStreamPaused {
             if let wasKeyboard = pausedCaptureKeyboardWasEnabled {
                 if wasKeyboard {
                     inputManager.startKeyboardCapture()
@@ -922,21 +1009,30 @@ struct ContentView: View {
 private struct WindowReferenceSetter: NSViewRepresentable {
     @Binding var window: NSWindow?
 
-    func makeNSView(context: Context) -> NSView {
-        NSView(frame: .zero)
-    }
+    final class WindowProbe: NSView {
+        var attached: ((NSWindow) -> Void)?
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        guard let w = nsView.window else { return }
-        if window !== w {
-            DispatchQueue.main.async {
-                window = w
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
+                self.attached?(window)
             }
         }
     }
+
+    func makeNSView(context: Context) -> WindowProbe {
+        let view = WindowProbe(frame: .zero)
+        view.attached = { if window !== $0 { window = $0 } }
+        return view
+    }
+
+    func updateNSView(_ nsView: WindowProbe, context: Context) {}
 }
 
 private struct WindowAspectRatioSetter: NSViewRepresentable {
+    let sessionWindow: NSWindow?
     let videoSize: CGSize?
 
     func makeCoordinator() -> Coordinator {
@@ -948,14 +1044,18 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        guard let window = nsView.window else { return }
+        guard let window = sessionWindow, nsView.window === window else { return }
 
-        if context.coordinator.window !== window {
+        if context.coordinator.window !== window && !context.coordinator.didConfigureWindow {
             context.coordinator.didConfigureWindow = true
             let coordinator = context.coordinator
             DispatchQueue.main.async {
-                window.titlebarAppearsTransparent = false
-                window.styleMask.remove(.fullSizeContentView)
+                coordinator.didConfigureWindow = false
+                guard nsView.window === window else { return }
+                if !window.styleMask.contains(.fullScreen) {
+                    window.titlebarAppearsTransparent = false
+                    window.styleMask.remove(.fullSizeContentView)
+                }
                 coordinator.attach(to: window)
                 coordinator.restoreSavedPlacementIfNeeded(window: window)
             }
@@ -966,6 +1066,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
                 context.coordinator.lastAspect = nil
                 context.coordinator.didInitialResizeForAspect = false
                 context.coordinator.videoAspect = nil
+                window.contentResizeIncrements = NSSize(width: 1, height: 1)
             }
             return
         }
@@ -982,7 +1083,9 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         context.coordinator.lastAspect = aspect
         context.coordinator.videoAspect = Double(aspect.width / aspect.height)
 
-        if context.coordinator.didInitialResizeForAspect == false {
+        guard !window.styleMask.contains(.fullScreen) else { return }
+        window.contentAspectRatio = aspect
+        if !window.inLiveResize && !context.coordinator.didInitialResizeForAspect {
             context.coordinator.didInitialResizeForAspect = true
 
             let currentFrame = window.frame
@@ -995,6 +1098,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
                     var newFrame = currentFrame
                     newFrame.size.height = desiredLayoutHeight + deltaH
                     DispatchQueue.main.async {
+                        guard !window.inLiveResize, !window.styleMask.contains(.fullScreen) else { return }
                         window.setFrame(newFrame, display: true)
                     }
                 }
@@ -1044,6 +1148,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             guard didRestoreSavedPlacement == false else { return }
             didRestoreSavedPlacement = true
 
+            guard !window.styleMask.contains(.fullScreen) else { return }
             window.setFrameAutosaveName("OverlookMainWindow")
 
             if let savedFrame = Self.savedFrame() {
@@ -1077,7 +1182,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
             window.titlebarAppearsTransparent = false
             window.titleVisibility = .visible
             window.styleMask.insert(.fullSizeContentView)
-            window.toolbar?.isVisible = true
+            window.toolbar?.isVisible = !UserDefaults.standard.bool(forKey: "overlook.cleanFullscreen")
             if #available(macOS 11.0, *) {
                 window.titlebarSeparatorStyle = .automatic
             }
@@ -1106,6 +1211,7 @@ private struct WindowAspectRatioSetter: NSViewRepresentable {
         }
 
         private func savePlacement(window: NSWindow, fullscreen: Bool? = nil) {
+            guard !window.inLiveResize else { return }
             let isFullscreen = fullscreen ?? window.styleMask.contains(.fullScreen)
             UserDefaults.standard.set(isFullscreen, forKey: Self.fullscreenDefaultsKey)
 
@@ -1197,38 +1303,11 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
         forwardedDelegate?.windowDidMove?(notification)
     }
 
-    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        guard let aspect = videoAspect else { return frameSize }
-
-        let currentFrame = sender.frame.size
-        let currentLayout = sender.contentLayoutRect.size
-
-        let deltaW = currentFrame.width - currentLayout.width
-        let deltaH = currentFrame.height - currentLayout.height
-
-        let proposedLayoutW = frameSize.width - deltaW
-        let proposedLayoutH = frameSize.height - deltaH
-
-        guard proposedLayoutW > 0, proposedLayoutH > 0 else { return frameSize }
-
-        let dw = abs(frameSize.width - currentFrame.width)
-        let dh = abs(frameSize.height - currentFrame.height)
-
-        let constrained: NSSize
-        if dw >= dh {
-            let desiredLayoutH = proposedLayoutW / aspect
-            constrained = NSSize(width: frameSize.width, height: desiredLayoutH + deltaH)
-        } else {
-            let desiredLayoutW = proposedLayoutH * aspect
-            constrained = NSSize(width: desiredLayoutW + deltaW, height: frameSize.height)
+    func windowDidEndLiveResize(_ notification: Notification) {
+        if let window = notification.object as? NSWindow {
+            savePlacement(window: window)
         }
-
-        if let forwardedDelegate,
-           forwardedDelegate.responds(to: #selector(NSWindowDelegate.windowWillResize(_:to:))) {
-            return forwardedDelegate.windowWillResize?(sender, to: constrained) ?? constrained
-        }
-
-        return constrained
+        forwardedDelegate?.windowDidEndLiveResize?(notification)
     }
 
     func windowDidResize(_ notification: Notification) {
@@ -1248,6 +1327,11 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
     func windowWillEnterFullScreen(_ notification: Notification) {
         if let window = notification.object as? NSWindow {
             savePlacement(window: window, fullscreen: false)
+            // Clear ratio constraints with a valid resize increment. A zero
+            // ratio can produce a non-finite frame on AppKit fullscreen exit.
+            if lastAspect != nil {
+                window.contentResizeIncrements = NSSize(width: 1, height: 1)
+            }
         }
         forwardedDelegate?.windowWillEnterFullScreen?(notification)
     }
@@ -1264,6 +1348,7 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
 
     func windowWillExitFullScreen(_ notification: Notification) {
         if let window = notification.object as? NSWindow {
+            if let stored = storedWindowedToolbarIsVisible { window.toolbar?.isVisible = stored }
             savePlacement(window: window, fullscreen: isClosingFromFullscreen ? true : false)
         }
         forwardedDelegate?.windowWillExitFullScreen?(notification)
@@ -1275,6 +1360,7 @@ extension WindowAspectRatioSetter.Coordinator: NSWindowDelegate {
             return
         }
         restoreWindowedChrome(window: window)
+        if let lastAspect { window.contentAspectRatio = lastAspect }
         savePlacement(window: window, fullscreen: isClosingFromFullscreen ? true : false)
 
         DispatchQueue.main.async { [weak self] in
@@ -1296,27 +1382,107 @@ private struct WindowTitleSetter: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        guard let window = nsView.window else { return }
-        DispatchQueue.main.async {
-            if window.title != title {
-                window.title = title
-            }
-            window.titleVisibility = .visible
+        guard let window = nsView.window, !window.inLiveResize, window.title != title else { return }
+        window.title = title
+    }
+}
+
+private struct FloatingControlsButton: View {
+    let open: () -> Void
+    @AppStorage("overlook.controlX") private var x = 1.0
+    @AppStorage("overlook.controlY") private var y = 0.5
+    @GestureState private var translation = CGSize.zero
+    @State private var hovered = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = max(1, geometry.size.width - 56)
+            let height = max(1, geometry.size.height - 56)
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 36, height: 36)
+                .background(.regularMaterial, in: Circle())
+                .contentShape(Circle())
+                .opacity(hovered || translation != .zero ? 1 : 0.42)
+                .onHover { hovered = $0 }
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .updating($translation) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        if hypot(value.translation.width, value.translation.height) < 4 {
+                            open()
+                        } else {
+                            x = min(1, max(0, x + value.translation.width / width))
+                            y = min(1, max(0, y + value.translation.height / height))
+                        }
+                    })
+                .position(x: 28 + min(width, max(0, x * width + translation.width)),
+                          y: 28 + min(height, max(0, y * height + translation.height)))
+                .help("Session Controls (⇧⌘K) · Drag to move")
+                .accessibilityLabel("Session Controls")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { open() }
         }
+    }
+}
+
+enum PanelTone {
+    private static func adaptive(_ light: Int, _ dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(rgb >> 16) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+
+    static let surface = adaptive(0xF9FAFC, 0x292E38)
+    static let track = adaptive(0xE5E9F0, 0x191E27)
+    static let selected = adaptive(0xFFFFFF, 0x475363)
+    static let tile = adaptive(0xE9EEF6, 0x363D49)
+    static let muted = adaptive(0x505F73, 0xB3BDCF)
+    static let blue = adaptive(0x125DBA, 0x8CC5FF)
+    static let green = adaptive(0x007451, 0x67E2B4)
+    static let amber = adaptive(0xA1490A, 0xFFC691)
+    static let switchOff = adaptive(0x949EAC, 0x606C80)
+}
+
+private struct PanelButtonStyle: ButtonStyle {
+    var primary = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(maxWidth: .infinity, minHeight: 38)
+            .foregroundStyle(primary ? Color.white : Color.primary)
+            .background(primary ? Color(red: 0.13, green: 0.42, blue: 0.84) : PanelTone.tile,
+                        in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+            .opacity(!enabled ? 0.48 : configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+private struct ControlActionLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: 7) {
+            configuration.icon.font(.system(size: 18, weight: .medium)).foregroundStyle(.tint).frame(height: 22)
+            configuration.title.font(.system(size: 12, weight: .medium))
+        }
+        .frame(maxWidth: .infinity, minHeight: 64)
     }
 }
 
 struct ConnectionsPopoverView: View {
     @Binding var selectedDevice: KVMDevice?
+    @Binding var showDetails: Bool
+    @Binding var choosingDevice: Bool
+    let audioActive: Bool
 
     let isConnected: Bool
     let isScanning: Bool
     let devices: [KVMDevice]
-    let connectedDeviceName: String?
     let videoBackendName: String
     let signalingModeName: String?
     let nativeHIDReady: Bool?
-    let latency: Int
 
     let videoSize: CGSize?
     let inboundVideoKbps: Int?
@@ -1338,6 +1504,7 @@ struct ConnectionsPopoverView: View {
     let isConnectionBusy: Bool
     let connectionErrorMessage: String?
 
+    let onReconnect: () -> Void
     let onScan: () -> Void
     let onManualConnect: () -> Void
     let onToggleConnection: () -> Void
@@ -1346,7 +1513,7 @@ struct ConnectionsPopoverView: View {
     var body: some View {
         let resolutionText: String = {
             guard let videoSize, videoSize.width > 0, videoSize.height > 0 else { return "—" }
-            return "\(Int(videoSize.width))x\(Int(videoSize.height))"
+            return "\(Int(videoSize.width)) × \(Int(videoSize.height))"
         }()
 
         let kbpsText = inboundVideoKbps.map { "\($0) kbps" } ?? "— kbps"
@@ -1374,226 +1541,97 @@ struct ConnectionsPopoverView: View {
         let trafficDetailText = hasTrafficStats
             ? "Down \(Self.formatBytes(downstreamBytes)) · Up \(Self.formatBytes(upstreamBytes))"
             : "Down — · Up —"
-        let displayedDevice = selectedDevice ?? (devices.count == 1 ? devices[0] : nil)
 
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Connections")
-                    .font(.headline)
+                Text(isConnected ? "Connection" : "Connect to a device")
+                    .font(.system(size: 15, weight: .semibold))
                 Spacer()
+                if isConnected {
+                    Button(choosingDevice ? "Done" : "Change device…") { choosingDevice.toggle() }
+                        .buttonStyle(.plain).foregroundStyle(PanelTone.blue)
+                }
+            }
+            if !isConnected || choosingDevice {
+                Picker("Device", selection: $selectedDevice) {
+                    Text("Select Device").tag(nil as KVMDevice?)
+                    ForEach(devices) { device in
+                        Text(device.name).tag(device as KVMDevice?)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                HStack {
+                    Button("Scan", action: onScan).disabled(isScanning)
+                    Button("Manual Connect…", action: onManualConnect)
+                    Button("Forget", action: onForgetSelectedDevice)
+                        .disabled(isConnected || selectedDevice?.id.hasPrefix("saved-") != true)
+                    if isScanning { ProgressView().controlSize(.small) }
+                }
+                if isConnected {
+                    Text("Disconnect before switching to a saved device.").foregroundStyle(PanelTone.muted)
+                }
+            }
+            if let message = connectionErrorMessage, !message.isEmpty {
+                Text(message).foregroundStyle(PanelTone.amber).fixedSize(horizontal: false, vertical: true)
+            }
+            if isConnected {
+                VStack(spacing: 0) {
+                    metric("Protocol", signalingModeName.map { $0 == "native" ? "Native WebRTC" : "Janus WebRTC" } ?? videoBackendName)
+                    metric("Video", "\(resolutionText)  ·  \(fpsText)")
+                    metric("Bitrate", kbpsText)
+                    if audioActive || inboundAudioKbps != nil { metric("Audio", audioKbpsText) }
+                    metric("Traffic", totalTrafficText)
+                }
+                DisclosureGroup(isExpanded: $showDetails) {
+                    VStack(spacing: 0) {
+                        if let nativeHIDReady {
+                            metric("HID channel", nativeHIDReady ? "Ready" : "Connecting", color: nativeHIDReady ? PanelTone.green : PanelTone.amber)
+                        }
+                        metric(playoutLabel, playoutDelayText)
+                        metric(jitterLabel, jitterText)
+                        metric("Decode", decodeText)
+                        metric(lossLabel, lossText, color: (inboundVideoPacketsLost ?? 0) > 0 ? PanelTone.amber : .primary)
+                        metric(rttLabel, rttText)
+                        metric("Transfer", trafficDetailText)
+                        if audioActive || inboundAudioKbps != nil || inboundAudioJitterMs != nil || inboundAudioPacketsLost != nil || audioIceCurrentRoundTripTimeMs != nil {
+                            metric("Audio playout", audioPlayoutDelayText)
+                            metric("Audio jitter", audioJitterText)
+                            metric("Audio lost", audioLossText)
+                            metric("Audio ICE RTT", audioRttText)
+                        }
+                    }
+                    .padding(.top, 6)
+                } label: {
+                    Text("Detailed statistics").fontWeight(.medium).foregroundStyle(PanelTone.blue)
+                }
+                .tint(PanelTone.blue)
+            }
+            HStack(spacing: 10) {
+                if isConnected {
+                    Button("Reconnect", action: onReconnect).buttonStyle(PanelButtonStyle(primary: true))
+                }
                 Button(action: onToggleConnection) {
-                    if isConnectionBusy {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: isConnected ? "personalhotspot.slash" : "personalhotspot")
-                    }
+                    if isConnectionBusy { ProgressView().controlSize(.small) }
+                    else { Text(isConnected ? "Disconnect" : "Connect") }
                 }
-                .disabled(isConnectionBusy || (!isConnected && selectedDevice == nil && devices.count != 1))
-                .help(isConnected ? "Disconnect" : "Connect")
+                .buttonStyle(PanelButtonStyle(primary: !isConnected))
+                .disabled(!isConnected && selectedDevice == nil && devices.count != 1)
             }
-
-            Picker("Device", selection: $selectedDevice) {
-                Text("Select Device").tag(nil as KVMDevice?)
-                ForEach(devices) { device in
-                    Text(device.name).tag(device as KVMDevice?)
-                }
-            }
-            .frame(maxWidth: .infinity)
-
-            HStack {
-                Button("Scan") { onScan() }
-                    .disabled(isScanning)
-
-                Button("Manual Connect…") { onManualConnect() }
-
-                Button("Forget") { onForgetSelectedDevice() }
-                    .disabled(isConnected || selectedDevice?.id.hasPrefix("saved-") != true)
-
-                Spacer()
-
-                if isScanning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-
-            Divider()
-
-            if let connectionErrorMessage, !connectionErrorMessage.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(connectionErrorMessage)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(connectedDeviceName ?? (displayedDevice?.name ?? "No Device"))
-                    .font(.caption)
-
-                HStack {
-                    Text(isConnected ? "Connected" : "Disconnected")
-                        .font(.caption)
-                        .foregroundColor(isConnected ? .green : .red)
-
-                    Spacer()
-
-                    Text("Latency: \(latency)ms")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(videoBackendName)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-
-                if let signalingModeName {
-                    HStack {
-                        Text("Protocol")
-                            .font(.caption)
-                        Spacer()
-                        Text(signalingModeName == "native" ? "Native WebRTC" : "Janus WebRTC")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                if let nativeHIDReady {
-                    HStack {
-                        Text("HID channel")
-                            .font(.caption)
-                        Spacer()
-                        Text(nativeHIDReady ? "Ready" : "Connecting")
-                            .font(.caption)
-                            .foregroundColor(nativeHIDReady ? .green : .secondary)
-                    }
-                }
-
-                HStack {
-                    Text("Video")
-                        .font(.caption)
-                    Spacer()
-                    Text("\(resolutionText) · \(fpsText) · \(kbpsText)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Text(playoutLabel)
-                        .font(.caption)
-                    Spacer()
-                    Text(playoutDelayText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Text(jitterLabel)
-                        .font(.caption)
-                    Spacer()
-                    Text(jitterText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Text("Decode")
-                        .font(.caption)
-                    Spacer()
-                    Text(decodeText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Text(lossLabel)
-                        .font(.caption)
-                    Spacer()
-                    Text(lossText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Text(rttLabel)
-                        .font(.caption)
-                    Spacer()
-                    Text(rttText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Text("Traffic")
-                        .font(.caption)
-                    Spacer()
-                    Text(totalTrafficText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Text("Traffic Detail")
-                        .font(.caption)
-                    Spacer()
-                    Text(trafficDetailText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                if inboundAudioKbps != nil || inboundAudioJitterMs != nil || inboundAudioPacketsLost != nil || audioIceCurrentRoundTripTimeMs != nil {
-                    HStack {
-                        Text("Audio")
-                            .font(.caption)
-                        Spacer()
-                        Text(audioKbpsText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Text("Audio Playout")
-                            .font(.caption)
-                        Spacer()
-                        Text(audioPlayoutDelayText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Text("Audio Jitter")
-                            .font(.caption)
-                        Spacer()
-                        Text(audioJitterText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Text("Audio Lost")
-                            .font(.caption)
-                        Spacer()
-                        Text(audioLossText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Text("Audio ICE RTT")
-                            .font(.caption)
-                        Spacer()
-                        Text(audioRttText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
+            .font(.system(size: 14, weight: .medium))
+            .disabled(isConnectionBusy)
+            .padding(.top, 4)
         }
-        .padding(14)
+        .monospacedDigit()
+    }
+
+    private func metric(_ label: String, _ value: String, color: Color = .primary) -> some View {
+        HStack(spacing: 8) {
+            Text(label).foregroundStyle(PanelTone.muted)
+            Spacer(minLength: 0)
+            Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
+        }
+        .frame(minHeight: 32)
+        .overlay(alignment: .bottom) { Divider().opacity(0.65) }
     }
 
     private static func formatBytes(_ bytes: Int64) -> String {

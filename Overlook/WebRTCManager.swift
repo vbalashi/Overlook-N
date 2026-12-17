@@ -120,8 +120,10 @@ class WebRTCManager: NSObject, ObservableObject {
     private var audioDevicesListenerBlock: AudioObjectPropertyListenerBlock?
     private var audioDevicesListenerAddresses: [AudioObjectPropertyAddress] = []
     private var audioDeviceChangeDebounceTask: Task<Void, Never>?
-    private var connectedDefaultInputDeviceID: AudioDeviceID?
-    private var connectedDefaultOutputDeviceID: AudioDeviceID?
+    private var connectedInputUID = ""
+    private var connectedOutputUID = ""
+    private var connectedInputID: AudioDeviceID?
+    private var connectedOutputID: AudioDeviceID?
     private var isAutoReconnectInProgress: Bool = false
     private var lastAutoReconnectAt: Date?
     private var autoReconnectTask: Task<Void, Never>?
@@ -341,6 +343,10 @@ class WebRTCManager: NSObject, ObservableObject {
     private func setupWebRTC() {
         let inputUID = (UserDefaults.standard.string(forKey: audioInputDeviceUIDDefaultsKey) ?? "")
         let outputUID = (UserDefaults.standard.string(forKey: audioOutputDeviceUIDDefaultsKey) ?? "")
+        connectedInputUID = inputUID
+        connectedOutputUID = outputUID
+        connectedInputID = resolvedInputID
+        connectedOutputID = resolvedOutputID
         let useCustomAudioDevice = !(inputUID.isEmpty && outputUID.isEmpty)
 
         let audioDevice: WebRTCAudioDevice? = useCustomAudioDevice
@@ -413,41 +419,26 @@ class WebRTCManager: NSObject, ObservableObject {
         audioDeviceChangeDebounceTask = nil
     }
 
-    private func recordConnectedDefaultAudioDevices() {
-        let inputUID = (UserDefaults.standard.string(forKey: audioInputDeviceUIDDefaultsKey) ?? "")
-        let outputUID = (UserDefaults.standard.string(forKey: audioOutputDeviceUIDDefaultsKey) ?? "")
+    // Match WebRTCAudioDevice's fallback to the system default. A missing
+    // preferred device is not a route change on every CoreAudio notification.
+    private var resolvedInputID: AudioDeviceID {
+        if !connectedInputUID.isEmpty, let id = CoreAudioDevices.deviceID(forUID: connectedInputUID) {
+            return id
+        }
+        return CoreAudioDevices.defaultInputDeviceID()
+    }
 
-        connectedDefaultInputDeviceID = inputUID.isEmpty ? CoreAudioDevices.defaultInputDeviceID() : nil
-        connectedDefaultOutputDeviceID = outputUID.isEmpty ? CoreAudioDevices.defaultOutputDeviceID() : nil
+    private var resolvedOutputID: AudioDeviceID {
+        if !connectedOutputUID.isEmpty, let id = CoreAudioDevices.deviceID(forUID: connectedOutputUID) {
+            return id
+        }
+        return CoreAudioDevices.defaultOutputDeviceID()
     }
 
     private func shouldAutoReconnectForAudioDeviceChange() -> Bool {
         guard peerConnection != nil else { return false }
-
-        let inputUID = (UserDefaults.standard.string(forKey: audioInputDeviceUIDDefaultsKey) ?? "")
-        let outputUID = (UserDefaults.standard.string(forKey: audioOutputDeviceUIDDefaultsKey) ?? "")
-
-        let selectedInputMissing = !inputUID.isEmpty && CoreAudioDevices.deviceID(forUID: inputUID) == nil
-        let selectedOutputMissing = !outputUID.isEmpty && CoreAudioDevices.deviceID(forUID: outputUID) == nil
-
-        let inputRelevant = micEnabled
-        let outputRelevant = audioEnabled
-
-        if selectedInputMissing && inputRelevant { return true }
-        if selectedOutputMissing && outputRelevant { return true }
-        if inputUID.isEmpty,
-           inputRelevant,
-           let connectedDefaultInputDeviceID,
-           CoreAudioDevices.defaultInputDeviceID() != connectedDefaultInputDeviceID {
-            return true
-        }
-        if outputUID.isEmpty,
-           outputRelevant,
-           let connectedDefaultOutputDeviceID,
-           CoreAudioDevices.defaultOutputDeviceID() != connectedDefaultOutputDeviceID {
-            return true
-        }
-        return false
+        return (micEnabled && connectedInputID != resolvedInputID)
+            || (audioEnabled && connectedOutputID != resolvedOutputID)
     }
 
     private func handleAudioDevicesChanged() {
@@ -458,9 +449,8 @@ class WebRTCManager: NSObject, ObservableObject {
         audioDeviceChangeDebounceTask?.cancel()
         audioDeviceChangeDebounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 800_000_000)
-            await MainActor.run {
-                self?.autoReconnectIfStillNeeded()
-            }
+            guard !Task.isCancelled else { return }
+            self?.autoReconnectIfStillNeeded()
         }
     }
 
@@ -483,10 +473,14 @@ class WebRTCManager: NSObject, ObservableObject {
         }
     }
     
+    func refreshSessionCredentials(for device: KVMDevice) {
+        guard lastConnectedDevice?.host == device.host, lastConnectedDevice?.port == device.port else { return }
+        lastConnectedDevice?.authToken = device.authToken
+    }
+
     func connect(to device: KVMDevice) async throws {
         lastConnectedDevice = device
         setupWebRTC()
-        recordConnectedDefaultAudioDevices()
 
         guard let factory = factory else {
             throw WebRTCError.factoryNotInitialized
@@ -825,6 +819,12 @@ class WebRTCManager: NSObject, ObservableObject {
         audioEnabled = enabled
         applyAudioMuteState()
         guard wasEnabled != enabled else { return false }
+        // With a microphone, Janus already requests audio and native WebRTC
+        // uses a duplex track. Reuse an existing receiver when the route matches.
+        if micEnabled, isConnected, remoteAudioTrack != nil,
+           !shouldAutoReconnectForAudioDeviceChange() {
+            return false
+        }
         return shouldReconnectForAudioPreferenceChange()
     }
 
@@ -2167,6 +2167,8 @@ class WebRTCManager: NSObject, ObservableObject {
     }
 
     func disconnect() {
+        audioDeviceChangeDebounceTask?.cancel()
+        audioDeviceChangeDebounceTask = nil
         autoReconnectGeneration += 1
         autoReconnectTask?.cancel()
         autoReconnectTask = nil

@@ -6,6 +6,8 @@ import Vision
 import Network
 
 extension Notification.Name {
+    static let overlookToggleControls = Notification.Name("overlook.toggleControls")
+    static let overlookShowStatistics = Notification.Name("overlook.showStatistics")
     static let overlookShowSettings = Notification.Name("overlook.showSettings")
     static let overlookShowConnections = Notification.Name("overlook.showConnections")
 }
@@ -67,12 +69,17 @@ struct RemoteCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Remote") {
+            Button("Toggle Session Controls") {
+                NotificationCenter.default.post(name: .overlookToggleControls, object: nil)
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+
             Button("New Connection...") {
                 showConnections()
             }
 
             Button("Show Statistics") {
-                showConnections()
+                NotificationCenter.default.post(name: .overlookShowStatistics, object: nil)
             }
 
             Divider()

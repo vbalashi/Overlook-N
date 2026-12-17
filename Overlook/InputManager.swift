@@ -659,6 +659,7 @@ class InputManager: ObservableObject {
         if cmd, !option, !control, keyCode == 48 { return .passthrough }
 
         if cmd, shift {
+            if !option, !control, keyCode == 40 { return .passthrough } // Session Controls (⇧⌘K)
             if !option, !control, keyCode == vKeyCode {
                 return .pasteClipboard
             }

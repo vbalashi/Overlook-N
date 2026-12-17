@@ -488,7 +488,11 @@ final class PixelBufferDisplayView: NSView {
 
     override func layout() {
         super.layout()
+        guard displayLayer.frame != bounds else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         displayLayer.frame = bounds
+        CATransaction.commit()
     }
 
     func display(_ pixelBuffer: CVPixelBuffer?) {
@@ -587,9 +591,8 @@ final class TrackingContainerView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
 
-        if let trackingAreaRef {
-            removeTrackingArea(trackingAreaRef)
-        }
+        // An inVisibleRect tracking area follows bounds changes automatically.
+        guard trackingAreaRef == nil else { return }
 
         let options: NSTrackingArea.Options = [
             .activeInKeyWindow,

@@ -578,7 +578,15 @@ final class GLKVMClient {
     }
 
     let baseURL: URL
-    var authToken: String?
+    private let tokenLock = NSLock()
+    private var storedToken: String?
+    var authToken: String? {
+        get { tokenLock.withLock { storedToken } }
+        set { tokenLock.withLock { storedToken = newValue } }
+    }
+    @MainActor var renewSettingsSession: (@MainActor () async throws -> Bool)?
+    @MainActor private var renewal: Task<Bool, Error>?
+    @MainActor private var lastRenewal: ContinuousClock.Instant?
 
     private let session: URLSession
     private let printSession: URLSession
@@ -596,7 +604,7 @@ final class GLKVMClient {
         }
 
         self.baseURL = url
-        self.authToken = authToken
+        self.storedToken = authToken
 
         let config = URLSessionConfiguration.default
         config.waitsForConnectivity = false
@@ -661,6 +669,41 @@ final class GLKVMClient {
         return url
     }
 
+    // Some firmware uses GET even for destructive operations such as reboot
+    // and partition formatting. Only replay explicitly known settings reads.
+    private static let settingsReads: Set<String> = [
+        "api/system/get_config", "api/system/otg_functions", "api/streamer",
+        "api/system/time", "api/system/get_network_config", "api/repeater/get_status",
+        "api/system/get_hostname", "api/upgrade/get_edid", "api/hid/keymaps"
+    ]
+
+    @MainActor
+    private func recoverSettingsSession(cookie: String?) async throws -> Bool {
+        guard let renewSettingsSession else { return false }
+        if let renewal { return try await renewal.value }
+        // A parallel settings read may already have renewed this cookie.
+        if let authToken, cookie != "auth_token=\(authToken)" { return true }
+        if let lastRenewal, lastRenewal.duration(to: .now) < .seconds(30) { return false }
+        lastRenewal = .now
+        let task = Task { @MainActor in try await renewSettingsSession() }
+        renewal = task
+        defer { renewal = nil }
+        return try await task.value
+    }
+
+    private func send(_ request: URLRequest, path: String, using transport: URLSession) async throws -> (Data, URLResponse) {
+        let result = try await transport.data(for: request)
+        guard request.httpMethod == "GET", Self.settingsReads.contains(path),
+              let http = result.1 as? HTTPURLResponse, http.statusCode == 401 || http.statusCode == 403,
+              !Task.isCancelled,
+              try await recoverSettingsSession(cookie: request.value(forHTTPHeaderField: "Cookie")),
+              let authToken, !authToken.isEmpty else { return result }
+        try Task.checkCancellation()
+        var retry = request
+        retry.setValue("auth_token=\(authToken)", forHTTPHeaderField: "Cookie")
+        return try await transport.data(for: retry)
+    }
+
     private func request<Response: Decodable>(
         method: String,
         path: String,
@@ -690,7 +733,7 @@ final class GLKVMClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await (sessionOverride ?? session).data(for: request)
+            (data, response) = try await send(request, path: path, using: sessionOverride ?? session)
         } catch {
             OverlookLog.error("HTTP request error method=\(method) url=\(OverlookLog.redactedURL(url)) durationMs=\(Self.elapsedMilliseconds(since: startedAt)) error=\(OverlookLog.describe(error))")
             throw error
@@ -1054,7 +1097,7 @@ extension GLKVMClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await send(request, path: path, using: session)
         } catch {
             OverlookLog.error("HTTP data request error method=\(method) url=\(OverlookLog.redactedURL(url)) durationMs=\(Self.elapsedMilliseconds(since: startedAt)) error=\(OverlookLog.describe(error))")
             throw error

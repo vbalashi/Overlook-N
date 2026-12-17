@@ -1065,6 +1065,32 @@ final class KVMDeviceManager: NSObject, ObservableObject {
         }
 
         let persisted = persistDevice(finalDevice)
+        client.renewSettingsSession = { @MainActor [weak self, weak client] in
+            guard let self, let client, self.glkvmClient === client else { return false }
+            // A forbidden endpoint alone does not mean the session expired.
+            do {
+                try await client.authCheck()
+                return false
+            } catch GLKVMClient.ClientError.httpError(let status, _) where status == 401 || status == 403 {
+                guard self.glkvmClient === client, let device = self.connectedDevice,
+                      let password = try DevicePasswordStore.load(host: device.host, port: device.port, user: user),
+                      !password.isEmpty else { return false }
+                let token: String?
+                do {
+                    token = try await client.authLogin(user: user, password: password)
+                } catch GLKVMClient.ClientError.authenticationRejected {
+                    // Do not keep presenting a rejected password in the background.
+                    client.renewSettingsSession = nil
+                    throw GLKVMClient.ClientError.authenticationRejected
+                }
+                guard self.glkvmClient === client, var current = self.connectedDevice,
+                      let token, !token.isEmpty else { return false }
+                client.authToken = token
+                current.authToken = token
+                self.connectedDevice = self.persistDevice(current)
+                return true
+            }
+        }
         connectedDevice = persisted
         glkvmClient = client
         refreshSystemShortcuts()

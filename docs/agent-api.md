@@ -4,7 +4,7 @@ A local HTTP server built into the Overlook macOS app that allows LLM agents and
 
 ## Setup
 
-1. Open Overlook → Settings (gear icon)
+1. Press **⇧⌘K** in Overlook and select **More**
 2. Expand the **Agent API** section
 3. Toggle **Enable Agent HTTP API**
 4. Copy your **API Key** from the settings panel
@@ -17,7 +17,7 @@ The server binds to `localhost` only and is never exposed to the network.
 http://localhost:9876
 ```
 
-The port is configurable in Settings → Agent API.
+The port is configurable in More → Agent API.
 
 ## Authentication
 
@@ -27,7 +27,7 @@ All requests require a Bearer token header:
 Authorization: Bearer <your-api-key>
 ```
 
-The API key is displayed in Settings → Agent API. You can regenerate it at any time.
+The API key is displayed in More → Agent API. You can regenerate it at any time.
 
 ---
 

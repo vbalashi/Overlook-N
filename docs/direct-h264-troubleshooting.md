@@ -6,7 +6,7 @@ transport.
 
 ## Selecting the Backend
 
-Use Settings > Video > Playback:
+Press **⇧⌘K** and open **Video → App playback**.
 
 - `WebRTC`: existing Janus/WebRTC video path.
 - `Direct H.264`: `/api/media/ws` video path, decoded locally with

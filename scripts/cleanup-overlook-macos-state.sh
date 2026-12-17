@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_NAME="Overlook"
+APP_NAME="Overlook N"
 BUNDLE_IDS=("com.overlook.app" "com.overlook.app.localrelease")
 LOCAL_NETWORK_SERVICE="kTCCServiceLocalNetwork"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,7 +20,7 @@ Fully removes stale macOS state for Overlook:
   - quits Overlook and System Settings
   - resets TCC permissions for old and current bundle IDs
   - removes Overlook rows directly from user/system TCC databases when allowed
-  - unregisters and deletes discovered Overlook.app bundles
+  - unregisters and deletes discovered Overlook N.app bundles
   - clears preferences, containers, quarantine attributes, and app caches
   - refreshes LaunchServices and restarts cfprefsd/tccd
 
@@ -245,7 +245,7 @@ quit_apps() {
     run_optional osascript -e "quit app id \"$id\""
   done
 
-  run_optional osascript -e 'quit app "Overlook"'
+  run_optional osascript -e 'quit app "Overlook N"'
   run_optional osascript -e 'quit app "System Settings"'
   run_optional pkill -x "$APP_NAME"
 }

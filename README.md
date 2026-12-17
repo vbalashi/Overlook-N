@@ -1,17 +1,31 @@
 # Overlook N
 
-Overlook N is a native macOS app for GL.iNet Comet KVM devices. Control a remote computer from its boot screen, adjust video quality live, and copy text from the video with on-device OCR.
+Overlook N is a native Mac app for controlling a computer through a GL.iNet Comet KVM. You can work in the BIOS, install an operating system or use a remote desktop, all from the same window.
 
-**[Download Overlook N 1.1.2 for Apple silicon](https://github.com/vbalashi/Overlook/releases/download/v1.1.2/Overlook-N-1.1.2-macOS-arm64.zip)** · macOS 14 or later · [Release notes and checksum](https://github.com/vbalashi/Overlook/releases/tag/v1.1.2) · [Build from source](#build-from-source)
+My favorite part of [the original Overlook](https://github.com/rcawston/Overlook) was moving text between machines. I kept both directions in this fork. **⇧⌘C** lets me drag over an error on the remote screen and copy it as text. **⇧⌘V** types a command from my Mac straight into the remote console. Both work even when the two computers have no shared clipboard.
+
+**[Download Overlook N 1.1.2 for Apple silicon](https://github.com/vbalashi/Overlook-N/releases/download/v1.1.2/Overlook-N-1.1.2-macOS-arm64.zip)** · macOS 14 or later · [Release notes and checksum](https://github.com/vbalashi/Overlook-N/releases/tag/v1.1.2) · [Build from source](#build-from-source)
 
 ![Overlook N with a remote Windows desktop on the left and the Session panel showing video, HID and network statistics on the right](OverlookScreenshot.png)
 
 *Native WebRTC at 1920 × 1080 and 60 fps with the Ultra-high preset. The device address is hidden.*
 
-## Get started
+## What’s different in Overlook N
+
+**A redesigned interface.** I rebuilt the controls around one panel that slides over the right side of the picture. You can change video quality and see the difference immediately. The image stays sharp and the mouse stays aligned. In full screen you can reach a remote browser tab at the very top without bringing down the Mac menu bar.
+
+**Native WebRTC on newer Comet firmware.** The original app connects through Janus. Overlook N also speaks the device’s native WebRTC protocol for video, keyboard and mouse. It can fall back to Janus for video and WebSocket for input. On compatible devices you can also choose [Direct H.264](docs/direct-h264-troubleshooting.md).
+
+**A local API for agents.** An agent on your Mac can capture a KVM frame, find a button by its text, click it and check the next frame. That works even in an OS installer, before you can install remote desktop software. The optional [HTTP and MCP API](docs/agent-api.md) listens on localhost and requires an API key.
+
+**Ideas from two other forks.** [dh0er](https://github.com/dh0er/Overlook) improved device discovery, keyboard routing and OCR selection. [moming2k](https://github.com/moming2k/Overlook) contributed the foundation for the Agent API, Quick Paste snippets and automatic reconnection on launch.
+
+**Tested on macOS 27.2.1** with an Apple silicon Mac. The app targets macOS 14 and later. The newest firmware tested during development was **1.11.0 beta 3** on the Comet Pro (GL-RM10). [See tested devices](#compatibility).
+
+## Install 1.1.2
 
 1. Download the **arm64 ZIP** above and unzip it. Quit any running copy before moving **Overlook.app** to **Applications**. The download requires an Apple silicon Mac (M1 or later).
-2. Open **Overlook**. The app is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, [review Apple’s guidance](https://support.apple.com/en-us/102445). If you trust this download, use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
+2. Open **Overlook** (the name in 1.1.2). The app is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, [review Apple’s guidance](https://support.apple.com/en-us/102445). If you trust this download, use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
 3. In **Session**, scan for a device or choose **Manual Connect**. Enter the device address and sign in.
 4. When prompted, grant **Overlook** access in **System Settings → Privacy & Security → Accessibility** for keyboard and mouse capture. Close the panel to control the remote machine.
 
@@ -31,7 +45,7 @@ Press **⇧⌘K** to open or close the panel. You can also press **Esc** or clic
 
 **Session recovery.** If the device session expires, Overlook can sign in again using saved credentials and retry settings reads. It never replays input or configuration changes during this recovery.
 
-**Video and input.** The app supports native WebRTC signaling with a Janus fallback. It uses the native HID data channel when available and falls back to WebSocket input. [Direct H.264](docs/direct-h264-troubleshooting.md) is optional and requires a compatible device media endpoint. Switching video backends reconnects the stream. Use WebRTC for audio and microphone support.
+**Playback.** Switching video backends reconnects the stream. Use WebRTC for audio and microphone support.
 
 ## Compatibility
 
@@ -44,13 +58,15 @@ These combinations were tested during development. Available controls vary by mo
 
 ## Build from source
 
+The `main` branch builds **Overlook N.app** (1.1.3 in development). For the source matching the published ZIP, use the [v1.1.2 tag](https://github.com/vbalashi/Overlook-N/tree/v1.1.2).
+
 Install Xcode and select it as the active developer directory. The first build downloads the pinned [WebRTC package](https://github.com/stasel/WebRTC).
 
 ```sh
-git clone https://github.com/vbalashi/Overlook.git
-cd Overlook
+git clone https://github.com/vbalashi/Overlook-N.git
+cd Overlook-N
 ./build.sh -c release
-open build/release/Overlook.app
+open "build/release/Overlook N.app"
 ```
 
 Quit any running copy before rebuilding. The build script replaces the local app and removes duplicate Overlook builds.
@@ -69,10 +85,8 @@ If a remote console misses characters, choose **Input → Keyboard settings → 
 
 ## Automation
 
-Enable **More → Agent API** to let local tools read frames, run OCR and send input over HTTP or MCP. Keep the API key private. [API reference](docs/agent-api.md) · [Test plan](docs/test-plan.md)
+Open **More → Agent API** and enable **Agent HTTP API**. Give the API key only to tools you trust with the remote keyboard, mouse and screen. [API reference](docs/agent-api.md) · [Test plan](docs/test-plan.md)
 
-## Credits and license
+## License
 
-Based on [rcawston/Overlook](https://github.com/rcawston/Overlook), with keyboard routing and build improvements from [dh0er](https://github.com/dh0er/Overlook) and automation and Quick Paste work from [moming2k](https://github.com/moming2k/Overlook). This is an independent community fork.
-
-[GNU General Public License v3.0](LICENSE.MD)
+Overlook N is an independent community fork of [Ross Cawston’s Overlook](https://github.com/rcawston/Overlook), released under the [GNU General Public License v3.0](LICENSE.MD).
